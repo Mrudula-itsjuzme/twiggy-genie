@@ -117,7 +117,7 @@ def run():
                     "reason": reason,
                     "tool_calls": [t["name"] for t in tools],
                 })
-        report["passed"] = sum(item["passed"] for item["results"])
+        report["passed"] = sum(item["passed"] for item in report["results"])
         report["pass_rate"] = report["passed"] / report["total"]
         report["status"] = "completed"
     output = Path(__file__).resolve().parent / "live_report.json"
