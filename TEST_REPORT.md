@@ -1,5 +1,12 @@
 # Test report
 
+## Evidence split
+
+- **Deterministic official intents:** `python evaluator/run_evaluations.py` — 40/40 passed.
+- **Live LLM + MCP official intents:** `python evaluator/live_evaluations.py` — blocked with `blocked_missing_llm_credentials`; 0 scenarios claimed as live passes.
+- **Pytest:** 9/9 passed, including cross-user isolation, malformed requests, duplicate confirmation, concurrent confirmation, cancellation, and real MCP discovery.
+- No hardcoded or mocked responses were used for the live runner.
+
 ## Real runtime checks
 
 - Health: pass
