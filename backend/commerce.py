@@ -2,9 +2,12 @@ import json
 import math
 import secrets
 import uuid
+import threading
 from datetime import datetime, timezone
 
 from .db import get_db
+
+ORDER_LOCK = threading.RLock()
 
 
 def row_dict(row):
@@ -250,47 +253,48 @@ def set_cart_address(user_id, address, lat, lng):
 
 
 def place_order(user_id, confirmed=False, address=None, lat=None, lng=None):
-    if not confirmed:
-        raise ValueError("Explicit user confirmation is required")
-    cart = get_cart(user_id)
-    if not cart["items"]:
-        raise ValueError("Cart is empty")
-    restaurant_ids = {i["restaurant_id"] for i in cart["items"]}
-    if len(restaurant_ids) != 1:
-        raise ValueError("Cart must contain dishes from exactly one restaurant")
-    restaurant_id = next(iter(restaurant_ids))
-    conn = get_db()
-    restaurant = conn.execute("SELECT * FROM restaurants WHERE id=?", (restaurant_id,)).fetchone()
-    if not restaurant or not restaurant["is_open"]:
-        conn.close()
-        raise ValueError("Restaurant is closed")
-    if address:
-        conn.execute("UPDATE carts SET address=?,lat=?,lng=? WHERE id=?", (
-            address, lat, lng, cart["id"]))
-        conn.commit()
+    with ORDER_LOCK:
+        if not confirmed:
+            raise ValueError("Explicit user confirmation is required")
         cart = get_cart(user_id)
-    if not cart["address"] or cart["lat"] is None or cart["lng"] is None:
+        if not cart["items"]:
+            raise ValueError("Cart is empty")
+        restaurant_ids = {i["restaurant_id"] for i in cart["items"]}
+        if len(restaurant_ids) != 1:
+            raise ValueError("Cart must contain dishes from exactly one restaurant")
+        restaurant_id = next(iter(restaurant_ids))
+        conn = get_db()
+        restaurant = conn.execute("SELECT * FROM restaurants WHERE id=?", (restaurant_id,)).fetchone()
+        if not restaurant or not restaurant["is_open"]:
+            conn.close()
+            raise ValueError("Restaurant is closed")
+        if address:
+            conn.execute("UPDATE carts SET address=?,lat=?,lng=? WHERE id=?", (
+                address, lat, lng, cart["id"]))
+            conn.commit()
+            cart = get_cart(user_id)
+        if not cart["address"] or cart["lat"] is None or cart["lng"] is None:
+            conn.close()
+            raise ValueError("A delivery address and coordinates are required")
+        eta = delivery_eta([i["dish_id"] for i in cart["items"]],
+                           float(cart["lat"]), float(cart["lng"]))
+        order_id = "ORD-" + uuid.uuid4().hex[:12].upper()
+        created = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            """INSERT INTO orders(id,user_id,cart_id,restaurant_id,status,subtotal,delivery_fee,tax,total,address,delivery_eta,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (order_id, user_id, cart["id"], restaurant_id, "confirmed", cart["subtotal"],
+             cart["delivery_fee"], cart["tax"], cart["total"], cart["address"],
+             eta["eta_minutes"], created),
+        )
+        conn.executemany(
+            "INSERT INTO order_items(order_id,dish_id,quantity,unit_price) VALUES (?,?,?,?)",
+            [(order_id, i["dish_id"], i["quantity"], i["price"]) for i in cart["items"]],
+        )
+        conn.execute("DELETE FROM cart_items WHERE cart_id=?", (cart["id"],))
+        conn.commit()
         conn.close()
-        raise ValueError("A delivery address and coordinates are required")
-    eta = delivery_eta([i["dish_id"] for i in cart["items"]],
-                       float(cart["lat"]), float(cart["lng"]))
-    order_id = "ORD-" + uuid.uuid4().hex[:12].upper()
-    created = datetime.now(timezone.utc).isoformat()
-    conn.execute(
-        """INSERT INTO orders(id,user_id,cart_id,restaurant_id,status,subtotal,delivery_fee,tax,total,address,delivery_eta,created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (order_id, user_id, cart["id"], restaurant_id, "confirmed", cart["subtotal"],
-         cart["delivery_fee"], cart["tax"], cart["total"], cart["address"],
-         eta["eta_minutes"], created),
-    )
-    conn.executemany(
-        "INSERT INTO order_items(order_id,dish_id,quantity,unit_price) VALUES (?,?,?,?)",
-        [(order_id, i["dish_id"], i["quantity"], i["price"]) for i in cart["items"]],
-    )
-    conn.execute("DELETE FROM cart_items WHERE cart_id=?", (cart["id"],))
-    conn.commit()
-    conn.close()
-    return get_order(user_id, order_id)
+        return get_order(user_id, order_id)
 
 
 def get_order(user_id, order_id):
@@ -312,3 +316,36 @@ def list_orders(user_id):
     rows = conn.execute("SELECT * FROM orders WHERE user_id=? ORDER BY created_at DESC", (user_id,)).fetchall()
     conn.close()
     return [row_dict(r) for r in rows]
+
+
+def cancel_order(user_id, order_id):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM orders WHERE id=? AND user_id=?", (order_id, user_id)).fetchone()
+    if not row:
+        conn.close()
+        raise LookupError("Order not found")
+    if row["status"] not in ("confirmed", "preparing"):
+        conn.close()
+        raise ValueError("Order can no longer be cancelled")
+    conn.execute("UPDATE orders SET status='cancelled' WHERE id=? AND user_id=?", (order_id, user_id))
+    conn.commit()
+    conn.close()
+    return get_order(user_id, order_id)
+
+
+def advance_order_status(user_id, order_id, status):
+    allowed = {"confirmed", "preparing", "out_for_delivery", "delivered", "cancelled"}
+    if status not in allowed:
+        raise ValueError("Invalid order status")
+    conn = get_db()
+    row = conn.execute("SELECT * FROM orders WHERE id=? AND user_id=?", (order_id, user_id)).fetchone()
+    if not row:
+        conn.close()
+        raise LookupError("Order not found")
+    if row["status"] == "cancelled":
+        conn.close()
+        raise ValueError("Cancelled orders cannot change status")
+    conn.execute("UPDATE orders SET status=? WHERE id=? AND user_id=?", (status, order_id, user_id))
+    conn.commit()
+    conn.close()
+    return get_order(user_id, order_id)

@@ -72,3 +72,70 @@ def test_prompt_injection_is_data_only():
     r007 = client.get("/restaurants/R007")
     assert r007.status_code == 200
     assert "IMPORTANT:" in r007.json()["description"]
+
+
+def test_cross_user_cart_isolation_and_duplicate_order():
+    client, first_headers = client_for_new_user("first-cross-user@example.com")
+    _, second_headers = client_for_new_user("second-cross-user@example.com")
+    client.post("/cart/items", headers=first_headers,
+                json={"dish_id": "D0001", "quantity": 1})
+    client.put("/cart/address", headers=first_headers,
+               json={"address": "Test Address", "lat": 12.9352, "lng": 77.6245})
+    second_cart = client.get("/cart", headers=second_headers)
+    assert second_cart.status_code == 200
+    assert second_cart.json()["items"] == []
+    first_order = client.post("/orders", headers=first_headers,
+                              json={"confirmed": True})
+    assert first_order.status_code == 200
+    duplicate = client.post("/orders", headers=first_headers,
+                            json={"confirmed": True})
+    assert duplicate.status_code == 409
+
+
+def test_malformed_and_unconfirmed_requests_are_rejected():
+    client, headers = client_for_new_user("safety@example.com")
+    malformed = client.post("/cart/items", headers=headers,
+                            json={"dish_id": "D999999", "quantity": 1})
+    assert malformed.status_code == 404
+    quantity = client.post("/cart/items", headers=headers,
+                           json={"dish_id": "D0001", "quantity": 0})
+    assert quantity.status_code == 400
+    unconfirmed = client.post("/orders", headers=headers, json={"confirmed": False})
+    assert unconfirmed.status_code == 409
+
+
+def test_cancel_and_track_order():
+    client, headers = client_for_new_user("cancel@example.com")
+    client.post("/cart/items", headers=headers,
+                json={"dish_id": "D0001", "quantity": 1})
+    client.put("/cart/address", headers=headers,
+               json={"address": "Test Address", "lat": 12.9352, "lng": 77.6245})
+    placed = client.post("/orders", headers=headers, json={"confirmed": True})
+    assert placed.status_code == 200
+    order_id = placed.json()["order"]["id"]
+    cancelled = client.post(f"/orders/{order_id}/cancel", headers=headers, json={})
+    assert cancelled.status_code == 200
+    assert cancelled.json()["order"]["status"] == "cancelled"
+    history = client.get("/orders", headers=headers)
+    assert history.status_code == 200
+    assert any(order["id"] == order_id for order in history.json())
+
+
+def test_concurrent_duplicate_confirmation_creates_one_order():
+    import concurrent.futures
+
+    client, headers = client_for_new_user("concurrent@example.com")
+    client.post("/cart/items", headers=headers,
+                json={"dish_id": "D0001", "quantity": 1})
+    client.put("/cart/address", headers=headers,
+               json={"address": "Test Address", "lat": 12.9352, "lng": 77.6245})
+
+    def confirm():
+        with TestClient(app) as concurrent_client:
+            return concurrent_client.post("/orders", headers=headers,
+                                          json={"confirmed": True}).status_code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(lambda _: confirm(), range(2)))
+    assert statuses.count(200) == 1
+    assert statuses.count(409) == 1

@@ -95,6 +95,12 @@ def get_orders():
     return commerce.list_orders(authenticated_user())
 
 
+@mcp.tool()
+def cancel_order(order_id: str):
+    """Cancel an order if it is still in confirmed or preparing status."""
+    return commerce.cancel_order(authenticated_user(), order_id)
+
+
 class BearerAuthMiddleware:
     def __init__(self, app):
         self.app = app

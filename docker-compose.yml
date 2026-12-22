@@ -1,0 +1,29 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports: ["8000:8000"]
+    environment:
+      TWIGGY_DB_PATH: /data/twiggy.db
+      MCP_URL: http://mcp:8001/mcp
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+    volumes: ["twiggy-data:/data"]
+  mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
+    ports: ["8001:8001"]
+    environment:
+      TWIGGY_DB_PATH: /data/twiggy.db
+    volumes: ["twiggy-data:/data"]
+  frontend:
+    build:
+      context: ./frontend
+    ports: ["5173:80"]
+    depends_on: [backend]
+volumes:
+  twiggy-data:

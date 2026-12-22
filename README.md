@@ -26,6 +26,9 @@ Create it with `POST /auth/register` or use the Sign in screen if already seeded
 
 Copy `.env.example` to `.env`. Set `OPENAI_API_KEY` for live LLM chat and `OPENAI_MODEL` for the provider-compatible model. `OPENAI_API_BASE` defaults to OpenAI's compatible endpoint. No provider key means chat returns a clear 503 configuration error.
 
+The chat provider can be selected with `LLM_PROVIDER=groq|gemini|openai`.
+Groq and Gemini support OpenAI-compatible tool calling through their official OpenAI-compatible endpoints. Groq is the preferred low-cost default for tool-heavy MVP traffic; Gemini Flash is a compatible fallback. Set only the selected provider key. The chat loop performs dynamic MCP discovery and invokes tools through the official MCP Streamable HTTP client.
+
 ## Feature status
 
 - Complete: canonical seed, auth/profile, discovery/menu/search, dietary/allergen/Jain filters, cart ownership, pricing, ETA, confirmed orders, history, closed-restaurant rejection, real MCP tools, streaming chat UI.

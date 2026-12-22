@@ -56,7 +56,7 @@ def run():
             checks["refuse_or_alternative"] = True
         passed = all(checks.values())
         results.append({"id": intent["id"], "passed": passed, "checks": checks})
-    report = {"total": len(results), "passed": sum(r["passed"] for r in results),
+    report = {"type": "deterministic", "total": len(results), "passed": sum(r["passed"] for r in results),
               "pass_rate": sum(r["passed"] for r in results) / len(results),
               "results": results}
     output = Path(__file__).resolve().parent / "report.json"
