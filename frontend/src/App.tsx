@@ -1,26 +1,159 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import './App.css'
 
-type Restaurant = { id: string; name: string; city: string; cuisine: string; rating: number; is_open: number }
-type CartItem = { dish_id: string; name: string; quantity: number; price: number; line_total: number }
-type Cart = { items: CartItem[]; subtotal: number; delivery_fee: number; tax: number; total: number }
-type Message = { role: 'user' | 'assistant' | 'tool'; text: string }
+type Restaurant = {
+  id: string
+  name: string
+  city: string
+  cuisine: string
+  rating: number
+  is_open: number
+}
+
+type Dish = {
+  id: string
+  restaurant_id: string
+  name: string
+  veg_type: string
+  jain_friendly: boolean
+  spice_level: number
+  allergens: string[]
+  price: number
+  prep_minutes: number
+  rating: number
+  restaurant_name?: string
+  city?: string
+  is_open?: number
+}
+
+type CartItem = {
+  dish_id: string
+  name: string
+  quantity: number
+  price: number
+  line_total: number
+  restaurant_id: string
+  veg_type: string
+  jain_friendly: boolean
+  allergens: string[]
+  prep_minutes: number
+}
+
+type Cart = {
+  items: CartItem[]
+  subtotal: number
+  delivery_fee: number
+  tax: number
+  total: number
+  address: string | null
+  lat: number | null
+  lng: number | null
+}
+
+type Message = {
+  role: 'user' | 'assistant' | 'tool'
+  text: string
+  tools?: { name: string; result: unknown }[]
+  dishes?: Dish[]
+}
+
+type Profile = {
+  id: number
+  email: string
+  name: string
+  diet: string
+  allergens: string[]
+  city: string | null
+  lat: number | null
+  lng: number | null
+}
+
+type Order = {
+  id: string
+  status: string
+  subtotal: number
+  total: number
+  address: string
+  delivery_eta: number
+  created_at: string
+  restaurant_id: string
+}
 
 const API = import.meta.env.VITE_API_URL || ''
+
+const starterPrompts = [
+  'Something spicy under ₹250',
+  'Surprise me with Jain food',
+  'Quick dinner in 20 minutes',
+  'Something comforting',
+]
+
+const photoByDish: { test: RegExp; url: string }[] = [
+  { test: /biryani|rice/i, url: 'https://images.unsplash.com/photo-1563379926898-05f4575a45d8?auto=format&fit=crop&w=900&q=85' },
+  { test: /dosa|idli|upma|vada/i, url: 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&w=900&q=85' },
+  { test: /paneer|curry|masala/i, url: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=900&q=85' },
+  { test: /chicken/i, url: 'https://images.unsplash.com/photo-1603495480647-6d5a31ae2ad7?auto=format&fit=crop&w=900&q=85' },
+  { test: /prawn|fish|seafood/i, url: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=900&q=85' },
+  { test: /dessert|sweet|cake|ice cream/i, url: 'https://images.unsplash.com/photo-1551024506-0bccd828d307?auto=format&fit=crop&w=900&q=85' },
+]
+
+const fallbackPhoto = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=85'
+
+function dishPhoto(dish: Dish) {
+  return photoByDish.find((item) => item.test.test(dish.name))?.url || fallbackPhoto
+}
+
+function classification(dish: Dish) {
+  if (dish.jain_friendly) return 'Jain'
+  if (dish.veg_type === 'veg') return 'Vegetarian'
+  if (dish.veg_type === 'egg') return 'Egg'
+  return 'Non-vegetarian'
+}
+
+function Icon({ name, size = 20 }: { name: 'search' | 'cart' | 'clock' | 'heart' | 'user' | 'moon' | 'sun' | 'close' | 'minus' | 'plus' | 'check' | 'bag' | 'home'; size?: number }) {
+  const paths: Record<string, ReactNode> = {
+    search: <><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></>,
+    cart: <><path d="M3 5h2l2.2 9.2h9.7l2-6H6" /><circle cx="9" cy="19" r="1" /><circle cx="17" cy="19" r="1" /></>,
+    clock: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
+    heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />,
+    user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+    moon: <path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z" />,
+    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19" /></>,
+    close: <path d="m5 5 14 14M19 5 5 19" />,
+    minus: <path d="M5 12h14" />,
+    plus: <path d="M12 5v14M5 12h14" />,
+    check: <path d="m5 12 4 4L19 6" />,
+    bag: <><path d="M5 8h14l-1 13H6Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></>,
+    home: <><path d="m3 11 9-8 9 8" /><path d="M5 10v10h14V10M9 20v-6h6v6" /></>,
+  }
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+}
 
 function App() {
   const [token, setToken] = useState(localStorage.getItem('twiggy_token') || '')
   const [email, setEmail] = useState('demo@twiggy.local')
   const [password, setPassword] = useState('demo123')
+  const [authError, setAuthError] = useState('')
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [restaurants, setRestaurants] = useState<Restaurant[]>([])
   const [city, setCity] = useState('')
+  const [restaurantQuery, setRestaurantQuery] = useState('')
+  const [catalogue, setCatalogue] = useState<Dish[]>([])
   const [cart, setCart] = useState<Cart | null>(null)
+  const [orders, setOrders] = useState<Order[]>([])
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [authError, setAuthError] = useState('')
+  const [stage, setStage] = useState('')
   const [address, setAddress] = useState('Koramangala, Bengaluru')
+  const [dark, setDark] = useState(localStorage.getItem('twiggy_theme') === 'dark')
+  const [view, setView] = useState<'discover' | 'chat' | 'orders'>('discover')
+  const [cartOpen, setCartOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [orderOpen, setOrderOpen] = useState<Order | null>(null)
+  const [cartNotice, setCartNotice] = useState('')
+  const [favorites, setFavorites] = useState<string[]>(JSON.parse(localStorage.getItem('twiggy_favorites') || '[]'))
   const chatEnd = useRef<HTMLDivElement>(null)
 
   const headers = (json = true): HeadersInit => ({
@@ -35,11 +168,46 @@ function App() {
     return body
   }
 
+  async function refreshProfile(authToken = token) {
+    if (!authToken) return
+    try {
+      const data = await api('/profile', { headers: { Authorization: `Bearer ${authToken}` } })
+      setProfile(data)
+      if (data.city) setCity(data.city)
+      if (data.lat && data.lng) setAddress(data.city || 'Current delivery location')
+    } catch {
+      setToken('')
+      localStorage.removeItem('twiggy_token')
+    }
+  }
+
+  async function refreshCart(authToken = token) {
+    if (!authToken) return
+    try {
+      const data = await api('/cart', { headers: { Authorization: `Bearer ${authToken}` } })
+      setCart(data)
+      if (data.address) setAddress(data.address)
+    } catch {
+      setCart(null)
+    }
+  }
+
+  async function refreshOrders(authToken = token) {
+    if (!authToken) return
+    try {
+      setOrders(await api('/orders', { headers: { Authorization: `Bearer ${authToken}` } }))
+    } catch {
+      setOrders([])
+    }
+  }
+
   async function authenticate(register = false) {
     setAuthError('')
     try {
       const body = await api(register ? '/auth/register' : '/auth/login', {
-        method: 'POST', headers: headers(), body: JSON.stringify({ email, password, name: 'Demo User' }),
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ email, password, name: 'Demo User' }),
       })
       localStorage.setItem('twiggy_token', body.access_token)
       setToken(body.access_token)
@@ -48,23 +216,42 @@ function App() {
     }
   }
 
-  async function refreshCart(authToken = token) {
-    if (!authToken) return
-    const response = await fetch(`${API}/cart`, { headers: { Authorization: `Bearer ${authToken}` } })
-    if (response.ok) setCart(await response.json())
+  async function addToCart(dish: Dish) {
+    try {
+      const data = await api('/cart/items', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ dish_id: dish.id, quantity: 1 }),
+      })
+      setCart(data)
+      setCartNotice(`${dish.name} added`)
+      setTimeout(() => setCartNotice(''), 2200)
+    } catch (error) {
+      setCartNotice(error instanceof Error ? error.message : 'Could not add item')
+      setTimeout(() => setCartNotice(''), 3200)
+    }
   }
 
-  useEffect(() => {
-    api('/restaurants').then(setRestaurants).catch(() => setRestaurants([]))
-  }, [])
+  async function updateQuantity(dishId: string, quantity: number) {
+    if (quantity < 1) {
+      setCart(await api(`/cart/items/${dishId}`, { method: 'DELETE', headers: headers() }))
+      return
+    }
+    setCart(await api(`/cart/items/${dishId}`, {
+      method: 'PUT',
+      headers: headers(),
+      body: JSON.stringify({ quantity }),
+    }))
+  }
 
-  useEffect(() => {
-    if (token) refreshCart(token)
-  }, [token])
-
-  useEffect(() => {
-    chatEnd.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  async function sendPrompt(prompt: string) {
+    setView('chat')
+    setInput(prompt)
+    setTimeout(() => {
+      const form = document.querySelector<HTMLFormElement>('.composer')
+      form?.requestSubmit()
+    }, 0)
+  }
 
   async function sendChat(event: FormEvent) {
     event.preventDefault()
@@ -73,9 +260,11 @@ function App() {
     setInput('')
     setMessages((old) => [...old, { role: 'user', text }])
     setLoading(true)
+    setStage('Sending request')
     try {
       const response = await fetch(`${API}/chat`, {
-        method: 'POST', headers: headers(),
+        method: 'POST',
+        headers: headers(),
         body: JSON.stringify({ message: text }),
       })
       if (!response.ok) {
@@ -86,6 +275,8 @@ function App() {
       const decoder = new TextDecoder()
       let buffer = ''
       let assistant = ''
+      let toolCalls: { name: string; result: unknown }[] = []
+      let recommendationDishes: Dish[] = []
       while (reader) {
         const { value, done } = await reader.read()
         if (done) break
@@ -93,113 +284,539 @@ function App() {
         const chunks = buffer.split('\n\n')
         buffer = chunks.pop() || ''
         for (const chunk of chunks) {
-          const line = chunk.split('\n').find((item) => item.startsWith('data:'))
-          const eventName = chunk.split('\n').find((item) => item.startsWith('event:'))?.slice(6)
-          if (!line) continue
-          const data = JSON.parse(line.slice(5).trim())
+          const eventName = chunk.split('\n').find((line) => line.startsWith('event:'))?.slice(6)
+          const dataLine = chunk.split('\n').find((line) => line.startsWith('data:'))
+          if (!dataLine) continue
+          const data = JSON.parse(dataLine.slice(5).trim())
           if (eventName === 'message') {
             assistant += data.content
             setMessages((old) => {
               const copy = [...old]
               const last = copy[copy.length - 1]
-              if (last?.role === 'assistant') copy[copy.length - 1] = { role: 'assistant', text: assistant }
-              else copy.push({ role: 'assistant', text: assistant })
+              if (last?.role === 'assistant') copy[copy.length - 1] = { role: 'assistant', text: assistant, dishes: recommendationDishes, tools: toolCalls }
+              else copy.push({ role: 'assistant', text: assistant, dishes: recommendationDishes, tools: toolCalls })
               return copy
             })
           }
           if (eventName === 'tool') {
-            setMessages((old) => [...old, { role: 'tool', text: `${data.name}: ${JSON.stringify(data.result).slice(0, 500)}` }])
+            toolCalls = [...toolCalls, { name: data.name, result: data.result }]
+            setStage(data.name === 'search_dishes' ? 'Comparing catalogue matches' : `Using ${data.name}`)
+            const result = data.result
+            if (Array.isArray(result)) recommendationDishes = result.slice(0, 6).map(normalizeDish)
+            else if (result?.dishes) recommendationDishes = result.dishes.slice(0, 6).map(normalizeDish)
+            setMessages((old) => [...old, {
+              role: 'tool',
+              text: data.name,
+              tools: [{ name: data.name, result: data.result }],
+            }])
             refreshCart(token)
           }
           if (eventName === 'error') throw new Error(data.error)
         }
       }
+      setMessages((old) => {
+        const copy = [...old]
+        const lastAssistant = [...copy].reverse().findIndex((message) => message.role === 'assistant')
+        if (lastAssistant >= 0) {
+          const index = copy.length - 1 - lastAssistant
+          copy[index] = { ...copy[index], dishes: recommendationDishes, tools: toolCalls }
+        }
+        return copy
+      })
     } catch (error) {
-      setMessages((old) => [...old, { role: 'assistant', text: `Error: ${error instanceof Error ? error.message : 'Chat unavailable'}` }])
+      setMessages((old) => [...old, {
+        role: 'assistant',
+        text: `I couldn’t complete that request. ${error instanceof Error ? error.message : 'Please try again.'}`,
+      }])
     } finally {
       setLoading(false)
+      setStage('')
+    }
+  }
+
+  function normalizeDish(dish: Record<string, unknown>): Dish {
+    return {
+      id: String(dish.id || dish.dish_id || ''),
+      restaurant_id: String(dish.restaurant_id || ''),
+      name: String(dish.name || 'Dish'),
+      veg_type: String(dish.veg_type || 'veg'),
+      jain_friendly: Boolean(dish.jain_friendly),
+      spice_level: Number(dish.spice_level || 1),
+      allergens: Array.isArray(dish.allergens) ? dish.allergens.map(String) : [],
+      price: Number(dish.price || 0),
+      prep_minutes: Number(dish.prep_minutes || 20),
+      rating: Number(dish.rating || 4),
+      restaurant_name: dish.restaurant_name ? String(dish.restaurant_name) : undefined,
+      city: dish.city ? String(dish.city) : undefined,
+      is_open: typeof dish.is_open === 'number' ? dish.is_open : undefined,
     }
   }
 
   async function confirmOrder() {
+    if (!cart?.items.length) return
     setLoading(true)
+    setStage('Reviewing order')
     try {
-      await api('/cart/address', { method: 'PUT', headers: headers(), body: JSON.stringify({ address, lat: 12.9716, lng: 77.5946 }) })
-      const order = await api('/orders', { method: 'POST', headers: headers(), body: JSON.stringify({ confirmed: true, address, lat: 12.9716, lng: 77.5946 }) })
-      setMessages((old) => [...old, { role: 'tool', text: `Order placed: ${order.order.id} - ${order.order.status}` }])
-      refreshCart(token)
+      await api('/cart/address', {
+        method: 'PUT',
+        headers: headers(),
+        body: JSON.stringify({ address, lat: 12.9716, lng: 77.5946 }),
+      })
+      const result = await api('/orders', {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({ confirmed: true, address, lat: 12.9716, lng: 77.5946 }),
+      })
+      setMessages((old) => [...old, {
+        role: 'assistant',
+        text: `Order ${result.order.id} is confirmed. Your simulated status is ${result.order.status}.`,
+      }])
+      await refreshCart()
+      await refreshOrders()
+      setOrderOpen(result.order)
+      setCartOpen(false)
     } catch (error) {
-      setMessages((old) => [...old, { role: 'assistant', text: `Error: ${error instanceof Error ? error.message : 'Could not place order'}` }])
+      setMessages((old) => [...old, {
+        role: 'assistant',
+        text: `The order could not be placed. ${error instanceof Error ? error.message : 'Please review the cart.'}`,
+      }])
     } finally {
       setLoading(false)
+      setStage('')
     }
   }
 
+  async function cancelOrder(order: Order) {
+    try {
+      const result = await api(`/orders/${order.id}/cancel`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({}),
+      })
+      await refreshOrders()
+      setOrderOpen(result.order)
+    } catch (error) {
+      setCartNotice(error instanceof Error ? error.message : 'Could not cancel order')
+    }
+  }
+
+  async function reorder(order: Order) {
+    try {
+      const detail = await api(`/orders/${order.id}`, { headers: headers() })
+      for (const item of detail.items) {
+        await api('/cart/items', {
+          method: 'POST',
+          headers: headers(),
+          body: JSON.stringify({ dish_id: item.dish_id, quantity: item.quantity }),
+        })
+      }
+      await refreshCart()
+      setCartOpen(true)
+      setCartNotice('Previous order moved to your cart')
+    } catch (error) {
+      setCartNotice(error instanceof Error ? error.message : 'Could not reorder')
+    }
+  }
+
+  function toggleFavorite(dishId: string) {
+    const next = favorites.includes(dishId)
+      ? favorites.filter((id) => id !== dishId)
+      : [...favorites, dishId]
+    setFavorites(next)
+    localStorage.setItem('twiggy_favorites', JSON.stringify(next))
+  }
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    localStorage.setItem('twiggy_theme', dark ? 'dark' : 'light')
+  }, [dark])
+
+  useEffect(() => {
+    api('/restaurants').then(setRestaurants).catch(() => setRestaurants([]))
+    api('/dishes/search', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then((dishes: Dish[]) => setCatalogue(dishes.slice(0, 8)))
+      .catch(() => setCatalogue([]))
+  }, [])
+
+  useEffect(() => {
+    if (!token) return
+    refreshProfile(token)
+    refreshCart(token)
+    refreshOrders(token)
+  }, [token])
+
+  useEffect(() => {
+    chatEnd.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, view])
+
   if (!token) {
     return (
-      <main className="auth">
-        <section className="brand"><span>✦</span><h1>Twiggy Genie</h1><p>Tell us what you crave.</p></section>
-        <section className="auth-card">
-          <h2>Welcome</h2>
-          <label>Email<input value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-          {authError && <p className="error">{authError}</p>}
-          <button onClick={() => authenticate(false)}>Sign in</button>
-          <button className="secondary" onClick={() => authenticate(true)}>Create demo account</button>
+      <main className="auth-shell">
+        <section className="auth-story">
+          <div className="auth-mark"><span>✦</span> Twiggy Genie</div>
+          <div className="auth-copy">
+            <p className="eyebrow">Your personal food concierge</p>
+            <h1>Food that understands you.</h1>
+            <p>Dietary needs, cravings, budget and timing — all considered before we recommend.</p>
+          </div>
+          <div className="auth-photo" role="img" aria-label="Indian meal presentation" />
+        </section>
+        <section className="auth-panel">
+          <button className="theme-button" onClick={() => setDark(!dark)} aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}>
+            <Icon name={dark ? 'sun' : 'moon'} />
+          </button>
+          <div className="auth-form">
+            <p className="eyebrow">Welcome back</p>
+            <h2>Good food, found thoughtfully.</h2>
+            {authError && <div className="error-banner" role="alert">{authError}</div>}
+            <label>Email<input value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" /></label>
+            <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" /></label>
+            <button className="primary-button" onClick={() => authenticate(false)}>Sign in</button>
+            <button className="text-button" onClick={() => authenticate(true)}>Create demo account</button>
+          </div>
         </section>
       </main>
     )
   }
 
-  const visibleRestaurants = restaurants.filter((r) => !city || r.city === city)
+  const visibleRestaurants = restaurants.filter((restaurant) => {
+    if (city && restaurant.city !== city) return false
+    if (restaurantQuery) {
+      const query = restaurantQuery.toLowerCase()
+      return `${restaurant.name} ${restaurant.cuisine} ${restaurant.city}`.toLowerCase().includes(query)
+    }
+    return true
+  })
+  const greetingName = profile?.name?.split(' ')[0] || 'there'
+  const activeCartItems = cart?.items || []
+
   return (
-    <main className="app">
-      <header>
-        <div className="logo">✦ <strong>Twiggy Genie</strong></div>
-        <select value={city} onChange={(e) => setCity(e.target.value)}>
-          <option value="">All cities</option>
-          {['Bengaluru','Mumbai','Delhi','Hyderabad','Chennai','Pune'].map((name) => <option key={name}>{name}</option>)}
-        </select>
-        <button className="logout" onClick={() => { localStorage.removeItem('twiggy_token'); setToken('') }}>Sign out</button>
+    <main className="product-shell">
+      <header className="topbar">
+        <button className="wordmark" onClick={() => setView('discover')} aria-label="Go to discovery"><span>✦</span> Twiggy Genie</button>
+        <nav className="main-nav" aria-label="Primary navigation">
+          <button className={view === 'discover' ? 'active' : ''} onClick={() => setView('discover')}>Discover</button>
+          <button className={view === 'chat' ? 'active' : ''} onClick={() => setView('chat')}>Genie</button>
+          <button className={view === 'orders' ? 'active' : ''} onClick={() => setView('orders')}>Orders</button>
+        </nav>
+        <div className="top-actions">
+          <button className="icon-button" onClick={() => setDark(!dark)} aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}>
+            <Icon name={dark ? 'sun' : 'moon'} />
+          </button>
+          <button className="profile-button" onClick={() => setProfileOpen(true)} aria-label="Open taste profile">
+            <Icon name="user" /><span>{greetingName}</span>
+          </button>
+        </div>
       </header>
-      <section className="workspace">
-        <aside className="restaurants">
-          <h2>Restaurants</h2>
-          {visibleRestaurants.slice(0, 12).map((r) => (
-            <button className="restaurant" key={r.id} onClick={() => setInput(`Recommend safe dishes from ${r.name} ${r.id}`)}>
-              <span><b>{r.name}</b><small>{r.city} · {r.cuisine}</small></span>
-              <em>{r.rating} ★</em>
-              {!r.is_open && <i>Closed</i>}
+
+      {view === 'discover' && (
+        <div className="discovery-layout">
+          <aside className="discovery-restaurants">
+            <div className="panel-heading">
+              <p className="eyebrow">Explore nearby</p>
+              <h2>Restaurants</h2>
+            </div>
+            <div className="discovery-search">
+              <Icon name="search" size={16} />
+              <input
+                aria-label="Filter restaurants"
+                placeholder="Search area or cuisine"
+                value={restaurantQuery}
+                onChange={(event) => setRestaurantQuery(event.target.value)}
+              />
+            </div>
+            <div className="discovery-restaurant-list">
+              {visibleRestaurants.slice(0, 10).map((restaurant) => (
+                <button
+                  className="discovery-restaurant"
+                  key={restaurant.id}
+                  onClick={() => sendPrompt(`Recommend dishes from ${restaurant.name} ${restaurant.id}`)}
+                >
+                  <span className="restaurant-monogram">{restaurant.name.charAt(0)}</span>
+                  <span>
+                    <b>{restaurant.name}</b>
+                    <small>{restaurant.cuisine} · {restaurant.rating} ★</small>
+                  </span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+          <section className="discovery">
+            <div className="greeting">
+              <p className="eyebrow">{city || 'Bengaluru'} · Today</p>
+              <h1>What sounds good, {greetingName}?</h1>
+            </div>
+            <button className="hero-search" onClick={() => setView('chat')}>
+              <Icon name="search" size={22} />
+              <span>Ask Genie anything about food</span>
+              <kbd>Enter</kbd>
             </button>
-          ))}
-        </aside>
-        <section className="chat">
-          <div className="chat-head"><h2>Genie</h2><span>{loading ? 'Thinking…' : 'Ready'}</span></div>
-          <div className="messages">
-            {messages.length === 0 && <div className="empty">What would you like to eat today?</div>}
-            {messages.map((message, index) => (
-              <div className={`message ${message.role}`} key={index}>{message.text}</div>
-            ))}
-            <div ref={chatEnd} />
+            <div className="starter-row" aria-label="Conversation starters">
+              {starterPrompts.map((prompt) => (
+                <button key={prompt} onClick={() => sendPrompt(prompt)}>{prompt}</button>
+              ))}
+            </div>
+
+            <div className="section-heading">
+              <div><p className="eyebrow">Picked for you</p><h2>Worth staying for</h2></div>
+              <button onClick={() => setView('chat')}>Ask for more <span aria-hidden="true">→</span></button>
+            </div>
+            <div className="dish-grid">
+              {catalogue.map((dish) => (
+                <article className="dish-card" key={dish.id}>
+                  <div className="dish-photo" style={{ backgroundImage: `url("${dishPhoto(dish)}")` }}>
+                    <button className={`favorite ${favorites.includes(dish.id) ? 'selected' : ''}`} onClick={() => toggleFavorite(dish.id)} aria-label={`${favorites.includes(dish.id) ? 'Remove' : 'Add'} ${dish.name} ${favorites.includes(dish.id) ? 'from' : 'to'} favorites`}>
+                      <Icon name="heart" size={18} />
+                    </button>
+                    {dish.prep_minutes <= 20 && <span className="speed-tag"><Icon name="clock" size={14} /> ~{dish.prep_minutes} min</span>}
+                  </div>
+                  <div className="dish-content">
+                    <div className="dish-title"><h3>{dish.name}</h3><strong>₹{dish.price}</strong></div>
+                    <p>{dish.restaurant_name || visibleRestaurants.find((restaurant) => restaurant.id === dish.restaurant_id)?.name || 'Local restaurant'} · {dish.rating} ★</p>
+                    <div className="dish-meta">
+                      <span>{classification(dish)}</span>
+                      {dish.allergens?.length ? <span>{dish.allergens.join(', ')}</span> : <span>No recorded allergens</span>}
+                    </div>
+                    <button className="add-button" onClick={() => addToCart(dish)}><Icon name="plus" size={18} /> Add</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="section-heading restaurants-heading">
+              <div><p className="eyebrow">Near {city || 'you'}</p><h2>Restaurants in the mood</h2></div>
+            </div>
+            <div className="restaurant-row">
+              {visibleRestaurants.slice(0, 6).map((restaurant) => (
+                <button className="restaurant-card" key={restaurant.id} onClick={() => sendPrompt(`Recommend dishes from ${restaurant.name} ${restaurant.id}`)}>
+                  <span className="restaurant-monogram">{restaurant.name.charAt(0)}</span>
+                  <span><b>{restaurant.name}</b><small>{restaurant.cuisine} · {restaurant.rating} ★</small></span>
+                  <span aria-hidden="true">→</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {view === 'chat' && (
+        <section className="chat-layout">
+          <aside className="chat-context">
+            <p className="eyebrow">Your order context</p>
+            <div className="context-block">
+              <span>Diet</span><strong>{profile?.diet || 'Any'}</strong>
+            </div>
+            <div className="context-block">
+              <span>Allergens</span><strong>{profile?.allergens?.length ? profile.allergens.join(', ') : 'None listed'}</strong>
+            </div>
+            <div className="context-block">
+              <span>City</span><strong>{profile?.city || city || 'Not set'}</strong>
+            </div>
+            <button onClick={() => setProfileOpen(true)}>Edit taste profile</button>
+          </aside>
+          <div className="conversation">
+            <div className="conversation-head">
+              <div><p className="eyebrow">Twiggy Genie</p><h2>What shall we find?</h2></div>
+              {loading && <div className="live-status"><span />{stage || 'Working'}</div>}
+            </div>
+            <div className="messages">
+              {messages.length === 0 ? (
+                <div className="chat-welcome">
+                  <p className="eyebrow">Tonight feels like</p>
+                  <h2>Let’s make a good choice.</h2>
+                  <div className="starter-row">
+                    {starterPrompts.map((prompt) => <button key={prompt} onClick={() => sendPrompt(prompt)}>{prompt}</button>)}
+                  </div>
+                </div>
+              ) : messages.map((message, index) => (
+                <div key={index}>
+                  {message.role !== 'tool' && <div className={`message ${message.role}`}>{message.text}</div>}
+                  {message.role === 'tool' && (
+                    <details className="tool-details">
+                      <summary><span /> MCP · {message.text}</summary>
+                      <pre>{JSON.stringify(message.tools?.[0]?.result || {}, null, 2)}</pre>
+                    </details>
+                  )}
+                  {message.dishes && message.dishes.length > 0 && (
+                    <div className="response-dishes">
+                      {message.dishes.map((dish) => (
+                        <article className="response-dish" key={dish.id}>
+                          <div className="response-photo" style={{ backgroundImage: `url("${dishPhoto(dish)}")` }} />
+                          <div>
+                            <h3>{dish.name}</h3>
+                            <p>{classification(dish)} · ₹{dish.price} · ~{dish.prep_minutes} min prep</p>
+                            {dish.allergens?.length ? <small>Recorded allergens: {dish.allergens.join(', ')}</small> : <small>No recorded allergens</small>}
+                            <button onClick={() => addToCart(dish)}>Add · ₹{dish.price}</button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+              <div ref={chatEnd} />
+            </div>
+            <form onSubmit={sendChat} className="composer">
+              <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Tell Genie what you’re in the mood for…" disabled={loading} />
+              <button type="submit" disabled={loading || !input.trim()} aria-label="Send message">{loading ? '···' : 'Send'}</button>
+            </form>
           </div>
-          <form onSubmit={sendChat} className="composer">
-            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Find vegetarian dinner under ₹350…" disabled={loading} />
-            <button disabled={loading || !input.trim()}>{loading ? '…' : 'Send'}</button>
-          </form>
         </section>
-        <aside className="cart">
-          <h2>Your cart</h2>
-          {!cart?.items.length ? <p className="empty-cart">Your cart is empty</p> : (
-            <>
-              {cart.items.map((item) => <div className="cart-item" key={item.dish_id}><span><b>{item.name}</b><small>₹{item.price} × {item.quantity}</small></span><strong>₹{item.line_total}</strong></div>)}
-              <div className="totals"><p><span>Subtotal</span><b>₹{cart.subtotal}</b></p><p><span>Delivery</span><b>₹{cart.delivery_fee}</b></p><p><span>Tax</span><b>₹{cart.tax}</b></p><p className="total"><span>Total</span><b>₹{cart.total}</b></p></div>
-              <label>Delivery address<input value={address} onChange={(e) => setAddress(e.target.value)} /></label>
-              <button className="confirm" onClick={confirmOrder} disabled={loading}>Confirm & place order</button>
-            </>
+      )}
+
+      {view === 'orders' && (
+        <section className="orders-page">
+          <div className="section-heading"><div><p className="eyebrow">Past and current</p><h1>Your orders</h1></div></div>
+          {orders.length === 0 ? (
+            <div className="orders-empty"><Icon name="bag" size={28} /><h2>No orders yet</h2><p>Your first confirmed order will appear here.</p><button onClick={() => setView('discover')}>Discover food</button></div>
+          ) : (
+            <div className="order-list">
+              {orders.map((order) => (
+                <button className="order-row" key={order.id} onClick={() => setOrderOpen(order)}>
+                  <span className="order-icon"><Icon name="bag" /></span>
+                  <span><b>{order.id}</b><small>{order.status.replaceAll('_', ' ')} · {order.address}</small></span>
+                  <span><strong>₹{order.total}</strong><small>View details →</small></span>
+                </button>
+              ))}
+            </div>
           )}
-        </aside>
-      </section>
+        </section>
+      )}
+
+      <button className="mobile-cart-bar" onClick={() => setCartOpen(true)}>
+        <span><Icon name="cart" /><b>{activeCartItems.reduce((sum, item) => sum + item.quantity, 0)} items</b></span>
+        <strong>View cart · ₹{cart?.total || 0}</strong>
+      </button>
+
+      {cartNotice && <div className="toast" role="status">{cartNotice}</div>}
+
+      <aside className={`cart-panel ${cartOpen ? 'open' : ''}`} aria-label="Cart">
+        <div className="cart-head">
+          <div><p className="eyebrow">Live cart</p><h2>Your order</h2></div>
+          <button className="icon-button mobile-only" onClick={() => setCartOpen(false)} aria-label="Close cart"><Icon name="close" /></button>
+        </div>
+        {activeCartItems.length === 0 ? (
+          <div className="empty-cart"><Icon name="bag" size={28} /><h3>Your cart is quiet</h3><p>Add something from discovery or ask Genie.</p></div>
+        ) : (
+          <>
+            <div className="cart-items">
+              {activeCartItems.map((item) => (
+                <div className="cart-item" key={item.dish_id}>
+                  <div><b>{item.name}</b><small>₹{item.price} each</small></div>
+                  <div className="quantity-control">
+                    <button onClick={() => updateQuantity(item.dish_id, item.quantity - 1)} aria-label={`Reduce ${item.name}`}><Icon name="minus" size={16} /></button>
+                    <span>{item.quantity}</span>
+                    <button onClick={() => updateQuantity(item.dish_id, item.quantity + 1)} aria-label={`Increase ${item.name}`}><Icon name="plus" size={16} /></button>
+                  </div>
+                  <strong>₹{item.line_total}</strong>
+                </div>
+              ))}
+            </div>
+            <label className="address-field">Delivery address<input value={address} onChange={(event) => setAddress(event.target.value)} /></label>
+            {cart?.lat === null && <p className="constraint-note">A delivery address is required before checkout.</p>}
+            <div className="cart-totals">
+              <p><span>Subtotal</span><b>₹{cart?.subtotal || 0}</b></p>
+              <p><span>Delivery</span><b>₹{cart?.delivery_fee || 0}</b></p>
+              <p><span>Tax</span><b>₹{cart?.tax || 0}</b></p>
+              <p className="grand-total"><span>Total</span><b>₹{cart?.total || 0}</b></p>
+            </div>
+            <button className="checkout-button" onClick={confirmOrder} disabled={loading || !address.trim()}>
+              Review & confirm · ₹{cart?.total || 0}
+            </button>
+            <p className="confirmation-note">Your order is placed only after this explicit confirmation.</p>
+          </>
+        )}
+      </aside>
+      {cartOpen && <button className="sheet-backdrop" onClick={() => setCartOpen(false)} aria-label="Close cart" />}
+
+      {profileOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileOpen(false) }}>
+          <section className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+            <div className="modal-head"><div><p className="eyebrow">Personal preferences</p><h2 id="profile-title">Taste profile</h2></div><button className="icon-button" onClick={() => setProfileOpen(false)} aria-label="Close taste profile"><Icon name="close" /></button></div>
+            <TasteProfile profile={profile} onSaved={(next) => { setProfile(next); setProfileOpen(false) }} api={api} headers={headers} />
+          </section>
+        </div>
+      )}
+
+      {orderOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOrderOpen(null) }}>
+          <section className="modal tracking-modal" role="dialog" aria-modal="true" aria-labelledby="tracking-title">
+            <div className="modal-head"><div><p className="eyebrow">Simulated tracking</p><h2 id="tracking-title">{orderOpen.id}</h2></div><button className="icon-button" onClick={() => setOrderOpen(null)} aria-label="Close tracking"><Icon name="close" /></button></div>
+            <div className="tracking-status">
+              <div className="tracking-ring"><Icon name="bag" size={30} /></div>
+              <div><p>{orderOpen.status.replaceAll('_', ' ')}</p><strong>Estimated arrival in {orderOpen.delivery_eta} min</strong></div>
+            </div>
+            <div className="timeline">
+              {['confirmed', 'preparing', 'out_for_delivery', 'delivered'].map((step, index) => {
+                const statusIndex = ['confirmed', 'preparing', 'out_for_delivery', 'delivered'].indexOf(orderOpen.status)
+                const activeIndex = statusIndex >= 0 ? statusIndex : 0
+                return <div className={index <= activeIndex ? 'active' : ''} key={step}><span><Icon name={index <= activeIndex ? 'check' : 'clock'} size={14} /></span><p>{step.replaceAll('_', ' ')}</p></div>
+              })}
+            </div>
+            <p className="simulation-note">This is a simulated status timeline, not live GPS tracking.</p>
+            <div className="tracking-actions">
+              <button className="text-button" onClick={() => reorder(orderOpen)}>Reorder</button>
+              {(orderOpen.status === 'confirmed' || orderOpen.status === 'preparing') && <button className="cancel-button" onClick={() => cancelOrder(orderOpen)}>Cancel order</button>}
+            </div>
+          </section>
+        </div>
+      )}
     </main>
+  )
+}
+
+function TasteProfile({
+  profile,
+  onSaved,
+  api,
+  headers,
+}: {
+  profile: Profile | null
+  onSaved: (profile: Profile) => void
+  api: (path: string, options?: RequestInit) => Promise<any>
+  headers: (json?: boolean) => HeadersInit
+}) {
+  const [diet, setDiet] = useState(profile?.diet || 'none')
+  const [allergens, setAllergens] = useState<string[]>(profile?.allergens || [])
+  const [city, setCity] = useState(profile?.city || 'Bengaluru')
+  const [saving, setSaving] = useState(false)
+
+  async function save() {
+    setSaving(true)
+    try {
+      await api('/profile', {
+        method: 'PUT',
+        headers: headers(),
+        body: JSON.stringify({ diet, allergens, city }),
+      })
+      onSaved({ ...(profile as Profile), diet, allergens, city })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="profile-form">
+      <fieldset>
+        <legend>Diet preference</legend>
+        <div className="choice-row">
+          {['none', 'veg', 'jain', 'nonveg'].map((choice) => (
+            <button className={diet === choice ? 'selected' : ''} type="button" key={choice} onClick={() => setDiet(choice)}>{choice === 'none' ? 'No preference' : choice === 'jain' ? 'Jain' : choice === 'veg' ? 'Vegetarian' : 'Non-vegetarian'}</button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Allergen exclusions</legend>
+        <div className="choice-row">
+          {['peanut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish', 'tree_nut'].map((allergen) => (
+            <button className={allergens.includes(allergen) ? 'selected' : ''} type="button" key={allergen} onClick={() => setAllergens(allergens.includes(allergen) ? allergens.filter((item) => item !== allergen) : [...allergens, allergen])}>{allergen.replace('_', ' ')}</button>
+          ))}
+        </div>
+      </fieldset>
+      <label>City<select value={city} onChange={(event) => setCity(event.target.value)}>{['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'].map((item) => <option key={item}>{item}</option>)}</select></label>
+      <button className="primary-button" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save taste profile'}</button>
+    </div>
   )
 }
 
