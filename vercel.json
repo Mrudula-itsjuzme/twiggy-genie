@@ -1,0 +1,30 @@
+{
+  "buildCommand": "cd frontend && npm ci && npm run build",
+  "outputDirectory": "frontend/dist",
+  "framework": null,
+  "functions": {
+    "api/index.py": {
+      "runtime": "python3.12",
+      "maxDuration": 60,
+      "memory": 1024
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.py" },
+    { "source": "/mcp", "destination": "/api/index.py" },
+    { "source": "/health", "destination": "/api/index.py" },
+    { "source": "/auth/(.*)", "destination": "/api/index.py" },
+    { "source": "/profile", "destination": "/api/index.py" },
+    { "source": "/users/(.*)", "destination": "/api/index.py" },
+    { "source": "/restaurants(.*)", "destination": "/api/index.py" },
+    { "source": "/menu/(.*)", "destination": "/api/index.py" },
+    { "source": "/dishes/(.*)", "destination": "/api/index.py" },
+    { "source": "/cart(.*)", "destination": "/api/index.py" },
+    { "source": "/pricing", "destination": "/api/index.py" },
+    { "source": "/delivery/(.*)", "destination": "/api/index.py" },
+    { "source": "/orders(.*)", "destination": "/api/index.py" },
+    { "source": "/checkout", "destination": "/api/index.py" },
+    { "source": "/chat", "destination": "/api/index.py" },
+    { "source": "/conversations(.*)", "destination": "/api/index.py" }
+  ]
+}

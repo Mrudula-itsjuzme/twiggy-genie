@@ -82,11 +82,16 @@ def get_delivery_eta(dish_ids: list[str], lat: float, lng: float):
 
 
 @mcp.tool()
-def place_order(confirmed: bool):
+def place_order(confirmed: bool, cart_version: Optional[int] = None,
+                idempotency_key: Optional[str] = None):
     """Place an order only when confirmed is true; closed restaurants are rejected."""
     if confirmed is not True:
         return {"error": "Explicit confirmation is required"}
-    return commerce.place_order(authenticated_user(), True)
+    if not idempotency_key:
+        return {"error": "An idempotency key is required"}
+    return commerce.place_order(authenticated_user(), True,
+                                cart_version=cart_version,
+                                idempotency_key=idempotency_key)
 
 
 @mcp.tool()

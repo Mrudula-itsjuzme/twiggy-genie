@@ -4,7 +4,9 @@ import json
 import os
 import secrets
 import threading
+import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Optional
 
 import httpx
@@ -13,11 +15,12 @@ from mcp.client.streamable_http import streamable_http_client
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictInt, StrictFloat
 
 from .db import init_db, get_db
 from .seed import seed
 from . import commerce
+from .mcp_server import mcp, mcp_app
 
 
 class AuthPayload(BaseModel):
@@ -37,17 +40,17 @@ class ProfilePayload(BaseModel):
 
 class CartItemPayload(BaseModel):
     dish_id: str
-    quantity: int = 1
+    quantity: StrictInt = 1
 
 
 class CartUpdatePayload(BaseModel):
-    quantity: int
+    quantity: StrictInt
 
 
 class AddressPayload(BaseModel):
     address: str
-    lat: float
-    lng: float
+    lat: StrictFloat
+    lng: StrictFloat
 
 
 class PlaceOrderPayload(BaseModel):
@@ -55,6 +58,8 @@ class PlaceOrderPayload(BaseModel):
     address: Optional[str] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
+    cart_version: Optional[int] = None
+    idempotency_key: Optional[str] = None
 
 
 class CancelOrderPayload(BaseModel):
@@ -89,7 +94,13 @@ async def lifespan(app: FastAPI):
     init_db()
     restaurants, dishes = seed()
     app.state.seed_counts = {"restaurants": restaurants, "dishes": dishes}
-    yield
+    try:
+        async with mcp.session_manager.run():
+            yield
+    except RuntimeError as exc:
+        if "can only be called once" not in str(exc):
+            raise
+        yield
 
 
 app = FastAPI(title="Twiggy Genie API", version="1.0.0", lifespan=lifespan)
@@ -100,6 +111,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 
 
@@ -256,7 +268,10 @@ def cart_remove(dish_id: str, user=Depends(current_user)):
 
 @app.put("/cart/address")
 def cart_address(payload: AddressPayload, user=Depends(current_user)):
-    return commerce.set_cart_address(user["id"], payload.address, payload.lat, payload.lng)
+    try:
+        return commerce.set_cart_address(user["id"], payload.address, payload.lat, payload.lng)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.post("/cart/pricing")
@@ -281,12 +296,55 @@ def eta(payload: dict):
         raise HTTPException(404, str(exc))
 
 
+CITY_COORDINATES = {
+    "bengaluru": (12.9716, 77.5946),
+    "bangalore": (12.9716, 77.5946),
+    "mumbai": (19.0760, 72.8777),
+    "delhi": (28.6139, 77.2090),
+    "hyderabad": (17.3850, 78.4867),
+    "chennai": (13.0827, 80.2707),
+    "pune": (18.5204, 73.8567),
+}
+
+
+@app.get("/delivery/geocode")
+async def geocode_address(address: str = Query(..., min_length=3)):
+    try:
+        async with httpx.AsyncClient(timeout=8, headers={"User-Agent": "TwiggyGenie/1.0"}) as client:
+            response = await client.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": address, "format": "json", "limit": 1, "countrycodes": "in"},
+            )
+            if response.status_code == 200:
+                data = response.json()
+                if data:
+                    return {
+                        "address": address,
+                        "lat": float(data[0]["lat"]),
+                        "lng": float(data[0]["lon"]),
+                        "source": "nominatim",
+                    }
+    except httpx.HTTPError:
+        pass
+    lower = address.lower()
+    for city, coordinates in CITY_COORDINATES.items():
+        if city in lower:
+            return {
+                "address": address,
+                "lat": coordinates[0],
+                "lng": coordinates[1],
+                "source": "city-centre-fallback",
+            }
+    raise HTTPException(422, "Address could not be resolved. Include a supported city.")
+
+
 @app.post("/orders")
 @app.post("/checkout")
 def place_order(payload: PlaceOrderPayload, user=Depends(current_user)):
     try:
         return commerce.place_order(user["id"], payload.confirmed, payload.address,
-                                    payload.lat, payload.lng)
+                                    payload.lat, payload.lng, payload.cart_version,
+                                    payload.idempotency_key)
     except LookupError as exc:
         raise HTTPException(404, str(exc))
     except ValueError as exc:
@@ -314,6 +372,39 @@ def cancel_order(order_id: str, payload: CancelOrderPayload, user=Depends(curren
         raise HTTPException(404, str(exc))
     except ValueError as exc:
         raise HTTPException(409, str(exc))
+
+
+@app.get("/conversations")
+def list_conversations(user=Depends(current_user)):
+    conn = get_db()
+    rows = conn.execute(
+        """SELECT c.id,c.created_at,
+        (SELECT content FROM conversation_messages m
+         WHERE m.conversation_id=c.id AND m.role='user'
+         ORDER BY m.id DESC LIMIT 1) AS latest_message
+        FROM conversations c WHERE c.user_id=? ORDER BY c.created_at DESC""",
+        (user["id"],),
+    ).fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+@app.get("/conversations/{conversation_id}")
+def get_conversation(conversation_id: str, user=Depends(current_user)):
+    conn = get_db()
+    owned = conn.execute(
+        "SELECT id FROM conversations WHERE id=? AND user_id=?",
+        (conversation_id, user["id"]),
+    ).fetchone()
+    if not owned:
+        conn.close()
+        raise HTTPException(404, "Conversation not found")
+    rows = conn.execute(
+        "SELECT role,content,created_at FROM conversation_messages WHERE conversation_id=? ORDER BY id",
+        (conversation_id,),
+    ).fetchall()
+    conn.close()
+    return {"id": conversation_id, "messages": [dict(row) for row in rows]}
 
 
 TOOL_DEFINITIONS = [
@@ -355,7 +446,14 @@ def execute_tool(name, args, user):
         if name == "place_order":
             if args.get("confirmed") is not True:
                 return {"error": "Explicit confirmation required"}
-            return commerce.place_order(user_id, True)
+            if not args.get("idempotency_key"):
+                return {"error": "An idempotency key is required"}
+            return commerce.place_order(
+                user_id,
+                True,
+                cart_version=args.get("cart_version"),
+                idempotency_key=args["idempotency_key"],
+            )
         if name == "get_orders":
             return commerce.list_orders(user_id)
         raise ValueError("Unknown tool")
@@ -408,10 +506,40 @@ async def chat(payload: ChatPayload, user=Depends(current_user)):
         f" The authenticated profile is diet={user['diet'] or 'none'}, "
         f"allergens={allergens}, city={user['city'] or 'unknown'}."
     )
-    messages = [{"role": "system", "content": system},
-                {"role": "user", "content": payload.message}]
+    conn = get_db()
+    conversation_id = payload.conversation_id
+    if conversation_id:
+        owned = conn.execute(
+            "SELECT id FROM conversations WHERE id=? AND user_id=?",
+            (conversation_id, user["id"]),
+        ).fetchone()
+        if not owned:
+            conn.close()
+            raise HTTPException(404, "Conversation not found")
+    else:
+        conversation_id = str(uuid.uuid4())
+        conn.execute(
+            "INSERT INTO conversations(id,user_id,created_at) VALUES (?,?,?)",
+            (conversation_id, user["id"], datetime.now(timezone.utc).isoformat()),
+        )
+        conn.commit()
+    history = conn.execute(
+        """SELECT role,content FROM conversation_messages
+        WHERE conversation_id=? ORDER BY id""",
+        (conversation_id,),
+    ).fetchall()
+    conn.execute(
+        "INSERT INTO conversation_messages(conversation_id,role,content,created_at) VALUES (?,?,?,?)",
+        (conversation_id, "user", payload.message, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+    conn.close()
+    messages = [{"role": "system", "content": system}]
+    messages.extend({"role": row["role"], "content": row["content"]} for row in history)
+    messages.append({"role": "user", "content": payload.message})
 
     async def stream():
+        assistant_text = ""
         token = next(
             (h.split(" ", 1)[1] for h in []),
             None,
@@ -452,7 +580,13 @@ async def chat(payload: ChatPayload, user=Depends(current_user)):
                     phrase in text
                     for phrase in ("confirm", "place the order", "place order", "yes, proceed", "go ahead")
                 )
-                args = {**args, "confirmed": explicit}
+                cart = commerce.get_cart(user["id"])
+                args = {
+                    **args,
+                    "confirmed": explicit,
+                    "cart_version": cart["version"],
+                    "idempotency_key": f"chat-{payload.conversation_id or 'single'}-{uuid.uuid4().hex}",
+                }
             async with httpx.AsyncClient(
                 headers={"Authorization": f"Bearer {mcp_token}"},
                 timeout=30,
@@ -513,6 +647,7 @@ async def chat(payload: ChatPayload, user=Depends(current_user)):
                         delta = event["choices"][0].get("delta", {})
                         content = delta.get("content")
                         if content:
+                            assistant_text += content
                             yield f"event: message\ndata: {json.dumps({'content': content})}\n\n"
                         for tc in delta.get("tool_calls", []) or []:
                             index = tc["index"]
@@ -522,6 +657,14 @@ async def chat(payload: ChatPayload, user=Depends(current_user)):
                                 entry["name"] += tc["function"].get("name", "")
                                 entry["arguments"] += tc["function"].get("arguments", "")
                 if not tool_calls:
+                    conn = get_db()
+                    conn.execute(
+                        "INSERT INTO conversation_messages(conversation_id,role,content,created_at) VALUES (?,?,?,?)",
+                        (conversation_id, "assistant", assistant_text,
+                         datetime.now(timezone.utc).isoformat()),
+                    )
+                    conn.commit()
+                    conn.close()
                     yield "event: done\ndata: {}\n\n"
                     return
                 assistant_calls = []
@@ -545,3 +688,6 @@ async def chat(payload: ChatPayload, user=Depends(current_user)):
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+app.mount("/", mcp_app)

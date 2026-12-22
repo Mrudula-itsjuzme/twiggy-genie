@@ -24,3 +24,5 @@
 - Live LLM chat requires `OPENAI_API_KEY`.
 - Deployment hosting credentials/provider were not provided.
 - Official README supplies data/evaluation expectations but no detailed endpoint/tool specification; conventional contracts are used until reconciled.
+- **Full pytest:** 100/100 passed.
+- **Adversarial-only pytest:** 91/91 passed.

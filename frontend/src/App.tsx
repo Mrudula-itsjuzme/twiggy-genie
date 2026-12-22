@@ -147,6 +147,8 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [stage, setStage] = useState('')
   const [address, setAddress] = useState('Koramangala, Bengaluru')
+  const [addressLocation, setAddressLocation] = useState<{ lat: number; lng: number } | null>(null)
+  const [conversationId, setConversationId] = useState('')
   const [dark, setDark] = useState(localStorage.getItem('twiggy_theme') === 'dark')
   const [view, setView] = useState<'discover' | 'chat' | 'orders'>('discover')
   const [cartOpen, setCartOpen] = useState(false)
@@ -265,7 +267,7 @@ function App() {
       const response = await fetch(`${API}/chat`, {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, conversation_id: conversationId || undefined }),
       })
       if (!response.ok) {
         const body = await response.json().catch(() => ({}))
@@ -312,6 +314,7 @@ function App() {
             refreshCart(token)
           }
           if (eventName === 'error') throw new Error(data.error)
+          if (eventName === 'done' && data.conversation_id) setConversationId(data.conversation_id)
         }
       }
       setMessages((old) => {
@@ -357,15 +360,28 @@ function App() {
     setLoading(true)
     setStage('Reviewing order')
     try {
+      const resolved = addressLocation || await api(
+        `/delivery/geocode?address=${encodeURIComponent(address)}`,
+      )
+      setAddressLocation({ lat: resolved.lat, lng: resolved.lng })
       await api('/cart/address', {
         method: 'PUT',
         headers: headers(),
-        body: JSON.stringify({ address, lat: 12.9716, lng: 77.5946 }),
+        body: JSON.stringify({ address, lat: resolved.lat, lng: resolved.lng }),
       })
+      const refreshedCart = await api('/cart', { headers: headers() })
+      const idempotencyKey = crypto.randomUUID()
       const result = await api('/orders', {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ confirmed: true, address, lat: 12.9716, lng: 77.5946 }),
+        body: JSON.stringify({
+          confirmed: true,
+          address,
+          lat: resolved.lat,
+          lng: resolved.lng,
+          cart_version: refreshedCart.version,
+          idempotency_key: idempotencyKey,
+        }),
       })
       setMessages((old) => [...old, {
         role: 'assistant',
@@ -713,7 +729,25 @@ function App() {
                 </div>
               ))}
             </div>
-            <label className="address-field">Delivery address<input value={address} onChange={(event) => setAddress(event.target.value)} /></label>
+            <label className="address-field">
+              Delivery address
+              <input
+                value={address}
+                onChange={(event) => {
+                  setAddress(event.target.value)
+                  setAddressLocation(null)
+                }}
+                onBlur={async () => {
+                  if (!address.trim()) return
+                  try {
+                    const resolved = await api(`/delivery/geocode?address=${encodeURIComponent(address)}`)
+                    setAddressLocation({ lat: resolved.lat, lng: resolved.lng })
+                  } catch {
+                    setAddressLocation(null)
+                  }
+                }}
+              />
+            </label>
             {cart?.lat === null && <p className="constraint-note">A delivery address is required before checkout.</p>}
             <div className="cart-totals">
               <p><span>Subtotal</span><b>₹{cart?.subtotal || 0}</b></p>

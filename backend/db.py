@@ -40,7 +40,7 @@ def init_db():
     );
     CREATE TABLE IF NOT EXISTS carts (
         id TEXT PRIMARY KEY, user_id INTEGER NOT NULL,
-        address TEXT, lat REAL, lng REAL,
+        address TEXT, lat REAL, lng REAL, version INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY(user_id) REFERENCES users(id)
     );
     CREATE TABLE IF NOT EXISTS cart_items (
@@ -61,6 +61,30 @@ def init_db():
         unit_price REAL,
         FOREIGN KEY(order_id) REFERENCES orders(id)
     );
+    CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY, user_id INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+    CREATE TABLE IF NOT EXISTS conversation_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(conversation_id) REFERENCES conversations(id)
+    );
+    CREATE TABLE IF NOT EXISTS order_idempotency (
+        user_id INTEGER NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        order_id TEXT NOT NULL,
+        PRIMARY KEY(user_id, idempotency_key),
+        FOREIGN KEY(user_id) REFERENCES users(id),
+        FOREIGN KEY(order_id) REFERENCES orders(id)
+    );
     """)
+    cart_columns = {row["name"] for row in conn.execute("PRAGMA table_info(carts)").fetchall()}
+    if "version" not in cart_columns:
+        conn.execute("ALTER TABLE carts ADD COLUMN version INTEGER NOT NULL DEFAULT 0")
     conn.commit()
     conn.close()

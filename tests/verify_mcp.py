@@ -14,7 +14,7 @@ async def main():
     token = login.json()["access_token"]
     async with httpx.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
         transport = streamable_http_client(
-            "http://127.0.0.1:8001/mcp",
+            "http://127.0.0.1:8000/mcp",
             http_client=http,
         )
         async with transport as (read, write, _):

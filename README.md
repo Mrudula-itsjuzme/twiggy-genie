@@ -33,6 +33,7 @@ Groq and Gemini support OpenAI-compatible tool calling through their official Op
 
 - Complete: canonical seed, auth/profile, discovery/menu/search, dietary/allergen/Jain filters, cart ownership, pricing, ETA, confirmed orders, history, closed-restaurant rejection, real MCP tools, streaming chat UI.
 - Pending reconciliation: official exact MCP contract beyond the supplied README, live hosted deployment, Playwright browser automation, paid provider credentials, and public hosting.
+- Release blockers: no Groq/Gemini/OpenAI credential was available; Vercel CLI was present but no authenticated account/project was available; no hosted persistent database credential was available.
 
 ## Tests
 

@@ -93,7 +93,7 @@ def search_dishes(city=None, query=None, diet=None, allergens=None, jain=False,
         sql += " AND d.spice_level>=?"; params.append(int(spice_level))
     if diet in ("veg", "vegetarian"):
         sql += " AND d.veg_type='veg'"
-    if jain:
+    if jain or diet == "jain":
         sql += " AND d.jain_friendly=1"
     sql += " ORDER BY d.rating DESC, d.id LIMIT ?"
     params.append(max(1, min(int(limit), 100)))
@@ -175,7 +175,7 @@ def get_cart(user_id):
         d["line_total"] = round(d["price"] * d["quantity"], 2)
         items.append(d)
     pricing = calculate_pricing(items)
-    return {"id": cart_id, "user_id": user_id,
+    return {"id": cart_id, "user_id": user_id, "version": cart["version"],
             "address": cart["address"], "lat": cart["lat"], "lng": cart["lng"],
             "items": items, **pricing}
 
@@ -214,6 +214,7 @@ def add_to_cart(user_id, dish_id, quantity=1):
     else:
         conn.execute("INSERT INTO cart_items(cart_id,dish_id,quantity) VALUES (?,?,?)",
                      (cart_id, dish_id, quantity))
+    conn.execute("UPDATE carts SET version=version+1 WHERE id=?", (cart_id,))
     conn.commit()
     conn.close()
     return get_cart(user_id)
@@ -229,6 +230,7 @@ def update_cart_item(user_id, dish_id, quantity):
     if cur.rowcount == 0:
         conn.close()
         raise LookupError("Dish is not in cart")
+    conn.execute("UPDATE carts SET version=version+1 WHERE id=?", (cart_id,))
     conn.commit()
     conn.close()
     return get_cart(user_id)
@@ -238,26 +240,49 @@ def remove_from_cart(user_id, dish_id):
     conn = get_db()
     cart_id = ensure_cart(user_id)
     conn.execute("DELETE FROM cart_items WHERE cart_id=? AND dish_id=?", (cart_id, dish_id))
+    conn.execute("UPDATE carts SET version=version+1 WHERE id=?", (cart_id,))
     conn.commit()
     conn.close()
     return get_cart(user_id)
 
 
 def set_cart_address(user_id, address, lat, lng):
+    if not isinstance(address, str) or not address.strip():
+        raise ValueError("A delivery address is required")
+    if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)):
+        raise ValueError("Valid delivery coordinates are required")
+    if not (-90 <= float(lat) <= 90 and -180 <= float(lng) <= 180):
+        raise ValueError("Delivery coordinates are outside valid ranges")
     conn = get_db()
     cart_id = ensure_cart(user_id)
-    conn.execute("UPDATE carts SET address=?,lat=?,lng=? WHERE id=?", (address, lat, lng, cart_id))
+    conn.execute("UPDATE carts SET address=?,lat=?,lng=?,version=version+1 WHERE id=?",
+                 (address.strip(), float(lat), float(lng), cart_id))
     conn.commit()
     conn.close()
     return get_cart(user_id)
 
 
-def place_order(user_id, confirmed=False, address=None, lat=None, lng=None):
+def place_order(user_id, confirmed=False, address=None, lat=None, lng=None,
+                cart_version=None, idempotency_key=None):
     with ORDER_LOCK:
         if not confirmed:
             raise ValueError("Explicit user confirmation is required")
+        if not idempotency_key:
+            raise ValueError("An idempotency key is required")
+        conn = get_db()
+        existing = conn.execute(
+            "SELECT order_id FROM order_idempotency WHERE user_id=? AND idempotency_key=?",
+            (user_id, idempotency_key),
+        ).fetchone()
+        if existing:
+            order_id = existing["order_id"]
+            conn.close()
+            return get_order(user_id, order_id)
         cart = get_cart(user_id)
+        if cart_version is not None and int(cart_version) != int(cart["version"]):
+            raise ValueError("Cart changed since confirmation. Review the cart again.")
         if not cart["items"]:
+            conn.close()
             raise ValueError("Cart is empty")
         restaurant_ids = {i["restaurant_id"] for i in cart["items"]}
         if len(restaurant_ids) != 1:
@@ -291,7 +316,12 @@ def place_order(user_id, confirmed=False, address=None, lat=None, lng=None):
             "INSERT INTO order_items(order_id,dish_id,quantity,unit_price) VALUES (?,?,?,?)",
             [(order_id, i["dish_id"], i["quantity"], i["price"]) for i in cart["items"]],
         )
+        conn.execute(
+            "INSERT INTO order_idempotency(user_id,idempotency_key,order_id) VALUES (?,?,?)",
+            (user_id, idempotency_key, order_id),
+        )
         conn.execute("DELETE FROM cart_items WHERE cart_id=?", (cart["id"],))
+        conn.execute("UPDATE carts SET version=version+1 WHERE id=?", (cart["id"],))
         conn.commit()
         conn.close()
         return get_order(user_id, order_id)

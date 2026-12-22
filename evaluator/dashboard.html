@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Twiggy Genie Evaluation Evidence</title>
+  <style>
+    body { margin: 0; background: #171511; color: #f5eedf; font-family: Georgia, serif; }
+    main { max-width: 980px; margin: 0 auto; padding: 48px 24px; }
+    h1 { font-size: 46px; margin: 0 0 8px; }
+    .subtitle { color: #b8af9d; margin-bottom: 32px; }
+    .grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+    .metric { border: 1px solid #423d32; border-radius: 10px; padding: 18px; }
+    .metric strong { display: block; font-size: 38px; color: #ef6745; }
+    .metric span { color: #b8af9d; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+    .notice { margin-top: 20px; border-left: 3px solid #ef6745; background: #211e18; padding: 14px 16px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 24px; }
+    th, td { border-bottom: 1px solid #423d32; text-align: left; padding: 12px 8px; }
+    th { color: #ef6745; font-family: system-ui,sans-serif; font-size: 11px; text-transform: uppercase; }
+    td { font-family: system-ui,sans-serif; }
+    .pass { color: #91ad86; } .block { color: #ef6745; }
+  </style>
+</head>
+<body>
+<main>
+  <p class="subtitle">Reproducible benchmark evidence</p>
+  <h1>Twiggy Genie</h1>
+  <div class="grid">
+    <div class="metric"><strong>40/40</strong><span>Deterministic official intents</span></div>
+    <div class="metric"><strong>100/100</strong><span>Full pytest cases</span></div>
+    <div class="metric"><strong>0/40</strong><span>Live intents — credential blocked</span></div>
+  </div>
+  <div class="notice">
+    Live-agent results are intentionally not represented as passes. No provider credential was available at runtime.
+  </div>
+  <table>
+    <thead><tr><th>Evidence type</th><th>Result</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Official intent deterministic runner</td><td>40/40</td><td class="pass">Measured</td></tr>
+      <tr><td>Core + adversarial pytest</td><td>100/100</td><td class="pass">Measured</td></tr>
+      <tr><td>Independent MCP client</td><td>Initialization/discovery/invocation passed</td><td class="pass">Measured</td></tr>
+      <tr><td>Live LLM + MCP official intents</td><td>Not run</td><td class="block">Credential blocker</td></tr>
+      <tr><td>Public Vercel deployment</td><td>Not deployed</td><td class="block">Account/auth blocker</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>
