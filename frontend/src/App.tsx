@@ -80,6 +80,22 @@ type Order = {
   restaurant_id: string
 }
 
+type CheckoutProposal = {
+  proposal_id: string
+  cart_version: number
+  restaurant_id: string
+  subtotal: number
+  delivery_fee: number
+  tax: number
+  total: number
+  address: string
+  delivery_eta: number
+  requires_high_value_confirm: boolean
+  expires_at: string
+  status: string
+  simulated?: boolean
+}
+
 const API = import.meta.env.VITE_API_URL || ''
 
 const starterPrompts = [
@@ -155,8 +171,16 @@ function App() {
   const [profileOpen, setProfileOpen] = useState(false)
   const [orderOpen, setOrderOpen] = useState<Order | null>(null)
   const [cartNotice, setCartNotice] = useState('')
+  const [proposal, setProposal] = useState<CheckoutProposal | null>(null)
+  const [highValueConfirmed, setHighValueConfirmed] = useState(false)
+  const [checkoutBusy, setCheckoutBusy] = useState(false)
+  const [checkoutError, setCheckoutError] = useState('')
+  const [addingDishId, setAddingDishId] = useState<string | null>(null)
+  const [addedDishId, setAddedDishId] = useState<string | null>(null)
   const [favorites, setFavorites] = useState<string[]>(JSON.parse(localStorage.getItem('twiggy_favorites') || '[]'))
   const chatEnd = useRef<HTMLDivElement>(null)
+  const noticeTimer = useRef<number | null>(null)
+  const addedTimer = useRef<number | null>(null)
 
   const headers = (json = true): HeadersInit => ({
     ...(json ? { 'Content-Type': 'application/json' } : {}),
@@ -218,7 +242,21 @@ function App() {
     }
   }
 
+  function showNotice(message: string, duration = 2400) {
+    setCartNotice(message)
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setCartNotice(''), duration)
+  }
+
+  function clearProposal() {
+    setProposal(null)
+    setHighValueConfirmed(false)
+    setCheckoutError('')
+  }
+
   async function addToCart(dish: Dish) {
+    if (addingDishId) return
+    setAddingDishId(dish.id)
     try {
       const data = await api('/cart/items', {
         method: 'POST',
@@ -226,24 +264,33 @@ function App() {
         body: JSON.stringify({ dish_id: dish.id, quantity: 1 }),
       })
       setCart(data)
-      setCartNotice(`${dish.name} added`)
-      setTimeout(() => setCartNotice(''), 2200)
+      clearProposal()
+      setAddedDishId(dish.id)
+      if (addedTimer.current) window.clearTimeout(addedTimer.current)
+      addedTimer.current = window.setTimeout(() => setAddedDishId(null), 1600)
+      showNotice(`${dish.name} added`)
     } catch (error) {
-      setCartNotice(error instanceof Error ? error.message : 'Could not add item')
-      setTimeout(() => setCartNotice(''), 3200)
+      showNotice(error instanceof Error ? error.message : 'Could not add item', 3400)
+    } finally {
+      setAddingDishId(null)
     }
   }
 
   async function updateQuantity(dishId: string, quantity: number) {
-    if (quantity < 1) {
-      setCart(await api(`/cart/items/${dishId}`, { method: 'DELETE', headers: headers() }))
-      return
+    try {
+      if (quantity < 1) {
+        setCart(await api(`/cart/items/${dishId}`, { method: 'DELETE', headers: headers() }))
+      } else {
+        setCart(await api(`/cart/items/${dishId}`, {
+          method: 'PUT',
+          headers: headers(),
+          body: JSON.stringify({ quantity }),
+        }))
+      }
+      clearProposal()
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Could not update quantity', 3200)
     }
-    setCart(await api(`/cart/items/${dishId}`, {
-      method: 'PUT',
-      headers: headers(),
-      body: JSON.stringify({ quantity }),
-    }))
   }
 
   async function sendPrompt(prompt: string) {
@@ -355,34 +402,58 @@ function App() {
     }
   }
 
-  async function confirmOrder() {
-    if (!cart?.items.length) return
-    setLoading(true)
-    setStage('Reviewing order')
+  async function reviewOrder() {
+    if (!cart?.items.length || checkoutBusy) return
+    setCheckoutBusy(true)
+    setCheckoutError('')
+    setHighValueConfirmed(false)
+    setStage('Creating checkout review')
     try {
       const resolved = addressLocation || await api(
         `/delivery/geocode?address=${encodeURIComponent(address)}`,
       )
       setAddressLocation({ lat: resolved.lat, lng: resolved.lng })
-      await api('/cart/address', {
+      const updatedCart = await api('/cart/address', {
         method: 'PUT',
         headers: headers(),
         body: JSON.stringify({ address, lat: resolved.lat, lng: resolved.lng }),
       })
-      const refreshedCart = await api('/cart', { headers: headers() })
-      const idempotencyKey = crypto.randomUUID()
-      const result = await api('/orders', {
+      setCart(updatedCart)
+      const nextProposal: CheckoutProposal = await api('/checkout/proposal', {
+        method: 'POST',
+        headers: headers(),
+      })
+      setProposal(nextProposal)
+    } catch (error) {
+      setProposal(null)
+      setCheckoutError(error instanceof Error ? error.message : 'Could not prepare checkout review.')
+    } finally {
+      setCheckoutBusy(false)
+      setStage('')
+    }
+  }
+
+  async function confirmProposal() {
+    if (!proposal || checkoutBusy) return
+    if (proposal.requires_high_value_confirm && !highValueConfirmed) {
+      setCheckoutError('Please confirm the high-value order total above ₹2,000 before placing it.')
+      return
+    }
+    setCheckoutBusy(true)
+    setCheckoutError('')
+    setStage('Confirming simulated order')
+    try {
+      const result = await api('/checkout/confirm', {
         method: 'POST',
         headers: headers(),
         body: JSON.stringify({
+          proposal_id: proposal.proposal_id,
           confirmed: true,
-          address,
-          lat: resolved.lat,
-          lng: resolved.lng,
-          cart_version: refreshedCart.version,
-          idempotency_key: idempotencyKey,
+          confirm_high_value: highValueConfirmed,
         }),
       })
+      setProposal(null)
+      setHighValueConfirmed(false)
       setMessages((old) => [...old, {
         role: 'assistant',
         text: `Order ${result.order.id} is confirmed. Your simulated status is ${result.order.status}.`,
@@ -392,12 +463,14 @@ function App() {
       setOrderOpen(result.order)
       setCartOpen(false)
     } catch (error) {
-      setMessages((old) => [...old, {
-        role: 'assistant',
-        text: `The order could not be placed. ${error instanceof Error ? error.message : 'Please review the cart.'}`,
-      }])
+      const message = error instanceof Error ? error.message : 'The order could not be confirmed.'
+      setCheckoutError(message)
+      if (/expired|changed|invalidated/i.test(message)) {
+        setProposal(null)
+        setHighValueConfirmed(false)
+      }
     } finally {
-      setLoading(false)
+      setCheckoutBusy(false)
       setStage('')
     }
   }
@@ -464,6 +537,13 @@ function App() {
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, view])
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+      if (addedTimer.current) window.clearTimeout(addedTimer.current)
+    }
+  }, [])
 
   if (!token) {
     return (
@@ -551,7 +631,7 @@ function App() {
                   <span className="restaurant-monogram">{restaurant.name.charAt(0)}</span>
                   <span>
                     <b>{restaurant.name}</b>
-                    <small>{restaurant.cuisine} · {restaurant.rating} ★</small>
+                    <small>{restaurant.cuisine} · {restaurant.rating} ★ · {restaurant.is_open ? 'Open' : 'Closed'}</small>
                   </span>
                   <span aria-hidden="true">→</span>
                 </button>
@@ -594,7 +674,14 @@ function App() {
                       <span>{classification(dish)}</span>
                       {dish.allergens?.length ? <span>{dish.allergens.join(', ')}</span> : <span>No recorded allergens</span>}
                     </div>
-                    <button className="add-button" onClick={() => addToCart(dish)}><Icon name="plus" size={18} /> Add</button>
+                    <button
+                      className={`add-button ${addedDishId === dish.id ? 'added' : ''}`}
+                      onClick={() => addToCart(dish)}
+                      disabled={addingDishId === dish.id}
+                    >
+                      <Icon name={addedDishId === dish.id ? 'check' : 'plus'} size={18} />
+                      {addingDishId === dish.id ? 'Adding…' : addedDishId === dish.id ? 'Added' : 'Add'}
+                    </button>
                   </div>
                 </article>
               ))}
@@ -634,7 +721,7 @@ function App() {
           <div className="conversation">
             <div className="conversation-head">
               <div><p className="eyebrow">Twiggy Genie</p><h2>What shall we find?</h2></div>
-              {loading && <div className="live-status"><span />{stage || 'Working'}</div>}
+              {loading && <div className="live-status" aria-live="polite"><span />{stage || 'Working'}</div>}
             </div>
             <div className="messages">
               {messages.length === 0 ? (
@@ -663,7 +750,9 @@ function App() {
                             <h3>{dish.name}</h3>
                             <p>{classification(dish)} · ₹{dish.price} · ~{dish.prep_minutes} min prep</p>
                             {dish.allergens?.length ? <small>Recorded allergens: {dish.allergens.join(', ')}</small> : <small>No recorded allergens</small>}
-                            <button onClick={() => addToCart(dish)}>Add · ₹{dish.price}</button>
+                            <button onClick={() => addToCart(dish)} disabled={addingDishId === dish.id}>
+                              {addingDishId === dish.id ? 'Adding…' : addedDishId === dish.id ? 'Added' : `Add · ₹${dish.price}`}
+                            </button>
                           </div>
                         </article>
                       ))}
@@ -674,7 +763,7 @@ function App() {
               <div ref={chatEnd} />
             </div>
             <form onSubmit={sendChat} className="composer">
-              <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Tell Genie what you’re in the mood for…" disabled={loading} />
+              <input aria-label="Message Twiggy Genie" value={input} onChange={(event) => setInput(event.target.value)} placeholder="Tell Genie what you’re in the mood for…" disabled={loading} />
               <button type="submit" disabled={loading || !input.trim()} aria-label="Send message">{loading ? '···' : 'Send'}</button>
             </form>
           </div>
@@ -691,7 +780,13 @@ function App() {
               {orders.map((order) => (
                 <button className="order-row" key={order.id} onClick={() => setOrderOpen(order)}>
                   <span className="order-icon"><Icon name="bag" /></span>
-                  <span><b>{order.id}</b><small>{order.status.replaceAll('_', ' ')} · {order.address}</small></span>
+                  <span>
+                    <b>{order.id}</b>
+                    <small className="order-meta">
+                      <span className={`status-pill status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span>
+                      <span>{order.address}</span>
+                    </small>
+                  </span>
                   <span><strong>₹{order.total}</strong><small>View details →</small></span>
                 </button>
               ))}
@@ -736,6 +831,7 @@ function App() {
                 onChange={(event) => {
                   setAddress(event.target.value)
                   setAddressLocation(null)
+                  clearProposal()
                 }}
                 onBlur={async () => {
                   if (!address.trim()) return
@@ -749,16 +845,51 @@ function App() {
               />
             </label>
             {cart?.lat === null && <p className="constraint-note">A delivery address is required before checkout.</p>}
+            {checkoutError && <div className="error-banner" role="alert">{checkoutError}</div>}
             <div className="cart-totals">
               <p><span>Subtotal</span><b>₹{cart?.subtotal || 0}</b></p>
               <p><span>Delivery</span><b>₹{cart?.delivery_fee || 0}</b></p>
               <p><span>Tax</span><b>₹{cart?.tax || 0}</b></p>
               <p className="grand-total"><span>Total</span><b>₹{cart?.total || 0}</b></p>
             </div>
-            <button className="checkout-button" onClick={confirmOrder} disabled={loading || !address.trim()}>
-              Review & confirm · ₹{cart?.total || 0}
-            </button>
-            <p className="confirmation-note">Your order is placed only after this explicit confirmation.</p>
+            {!proposal ? (
+              <>
+                <button className="checkout-button" onClick={reviewOrder} disabled={checkoutBusy || !address.trim()}>
+                  {checkoutBusy ? 'Preparing review…' : `Review order · ₹${cart?.total || 0}`}
+                </button>
+                <p className="confirmation-note">Creates a server-verified simulated quote. Nothing is placed yet.</p>
+              </>
+            ) : (
+              <div className="proposal-card" role="region" aria-label="Checkout proposal review">
+                <div className="proposal-head">
+                  <strong>Review simulated quote</strong>
+                  <span>{proposal.proposal_id}</span>
+                </div>
+                <p className="proposal-meta">
+                  Total <b>₹{proposal.total}</b> · ETA ~{proposal.delivery_eta} min · v{proposal.cart_version}
+                </p>
+                {proposal.requires_high_value_confirm && (
+                  <label className="proposal-warning">
+                    <input
+                      type="checkbox"
+                      checked={highValueConfirmed}
+                      onChange={(event) => setHighValueConfirmed(event.target.checked)}
+                    />
+                    <span>I explicitly confirm this high-value simulated order over ₹2,000 (₹{proposal.total}).</span>
+                  </label>
+                )}
+                <button
+                  className="checkout-button"
+                  onClick={confirmProposal}
+                  disabled={checkoutBusy || (proposal.requires_high_value_confirm && !highValueConfirmed)}
+                >
+                  {checkoutBusy ? 'Confirming…' : `Confirm simulated order · ₹${proposal.total}`}
+                </button>
+                <button className="text-button proposal-cancel" onClick={clearProposal} disabled={checkoutBusy}>
+                  Edit cart instead
+                </button>
+              </div>
+            )}
           </>
         )}
       </aside>
@@ -768,7 +899,7 @@ function App() {
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileOpen(false) }}>
           <section className="modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
             <div className="modal-head"><div><p className="eyebrow">Personal preferences</p><h2 id="profile-title">Taste profile</h2></div><button className="icon-button" onClick={() => setProfileOpen(false)} aria-label="Close taste profile"><Icon name="close" /></button></div>
-            <TasteProfile profile={profile} onSaved={(next) => { setProfile(next); setProfileOpen(false) }} api={api} headers={headers} />
+            <TasteProfile profile={profile} onSaved={(next) => { setProfile(next); clearProposal(); setProfileOpen(false); showNotice('Taste profile saved') }} api={api} headers={headers} />
           </section>
         </div>
       )}
@@ -815,16 +946,20 @@ function TasteProfile({
   const [allergens, setAllergens] = useState<string[]>(profile?.allergens || [])
   const [city, setCity] = useState(profile?.city || 'Bengaluru')
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   async function save() {
     setSaving(true)
+    setSaveError('')
     try {
-      await api('/profile', {
+      const updated = await api('/profile', {
         method: 'PUT',
         headers: headers(),
         body: JSON.stringify({ diet, allergens, city }),
       })
-      onSaved({ ...(profile as Profile), diet, allergens, city })
+      onSaved(updated || { ...(profile as Profile), diet, allergens, city })
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save taste profile')
     } finally {
       setSaving(false)
     }
@@ -832,6 +967,7 @@ function TasteProfile({
 
   return (
     <div className="profile-form">
+      {saveError && <div className="error-banner" role="alert">{saveError}</div>}
       <fieldset>
         <legend>Diet preference</legend>
         <div className="choice-row">
@@ -848,6 +984,7 @@ function TasteProfile({
           ))}
         </div>
       </fieldset>
+      <p className="profile-note">Recorded allergen exclusions are enforced in search and checkout. Dishes with missing allergen data are blocked; this is not a medical safety guarantee.</p>
       <label>City<select value={city} onChange={(event) => setCity(event.target.value)}>{['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'].map((item) => <option key={item}>{item}</option>)}</select></label>
       <button className="primary-button" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save taste profile'}</button>
     </div>
