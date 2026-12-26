@@ -325,6 +325,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
     margin-right: 340px;
     border-right: 0;
   }
+  .orders-page {
+    max-width: none;
+    margin: 0 340px 0 0;
+  }
   .cart-panel { display: block; }
 }
 
@@ -338,6 +342,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .discovery { padding-inline: 56px; }
   .cart-panel { width: 360px; }
   .chat-layout { margin-right: 360px; }
+  .orders-page { margin-right: 360px; }
 }
 
 @media (max-width: 1200px) {
@@ -345,6 +350,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .cart-panel { width: 300px; }
   .discovery-layout { grid-template-columns: 220px minmax(0, 1fr) 300px; }
   .chat-layout { margin-right: 300px; }
+  .orders-page { margin-right: 300px; }
 }
 
 @media (max-width: 900px) {
