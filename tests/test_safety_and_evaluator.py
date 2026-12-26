@@ -294,3 +294,82 @@ def test_conversation_cross_user_privacy():
         conn.close()
     assert c1.get(f"/conversations/{conv_id}", headers=h1).status_code == 200
     assert c2.get(f"/conversations/{conv_id}", headers=h2).status_code == 404
+
+
+def test_cross_user_proposal_confirmation_is_denied():
+    owner, owner_h, _ = register(diet="none", allergens=[], city="Bengaluru")
+    attacker, attacker_h, _ = register(diet="none", allergens=[], city="Bengaluru")
+    owner.post("/cart/items", headers=owner_h, json={"dish_id": "D0001", "quantity": 1})
+    owner.put("/cart/address", headers=owner_h, json={"address": "Koramangala", "lat": 12.9352, "lng": 77.6245})
+    prop = owner.post("/checkout/proposal", headers=owner_h).json()
+
+    denied = attacker.post("/checkout/confirm", headers=attacker_h, json={
+        "proposal_id": prop["proposal_id"], "confirmed": True,
+    })
+    assert denied.status_code == 404
+    assert owner.get("/orders", headers=owner_h).json() == []
+    assert attacker.get("/orders", headers=attacker_h).json() == []
+
+
+def test_exact_decimal_pricing_and_unknown_allergen_fails_closed():
+    pricing = commerce.calculate_pricing([{"price": 343, "quantity": 3}])
+    assert pricing == {
+        "subtotal": 1029.0,
+        "delivery_fee": 40.0,
+        "tax": 51.45,
+        "total": 1120.45,
+    }
+    bad_dish = {"name": "Mystery Curry", "veg_type": "veg", "jain_friendly": 1, "allergens": "{corrupt"}
+    with pytest.raises(ValueError, match="unavailable"):
+        commerce.validate_dish_for_constraints(bad_dish, diet="veg", allergens=["peanut"])
+
+
+def test_persistence_across_process_restart(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    db_file = str(tmp_path / "restart.db")
+    env = {**os.environ, "TWIGGY_DB_PATH": db_file}
+    writer = (
+        "from backend.db import init_db, get_db; from backend.seed import seed; from backend import commerce;"
+        "init_db(); seed();"
+        "c=get_db(); c.execute(\"INSERT INTO users(email,name,password_hash,diet,allergens,city,token) "
+        "VALUES ('p@t.local','P','x','veg','[\\\"peanut\\\"]','Bengaluru','tok-p')\"); c.commit();"
+        "uid=c.execute(\"SELECT id FROM users WHERE email='p@t.local'\").fetchone()['id']; c.close();"
+        "commerce.add_to_cart(uid,'D0001',2);"
+        "commerce.set_cart_address(uid,'Koramangala',12.9352,77.6245);"
+        "p=commerce.create_checkout_proposal(uid);"
+        "o=commerce.confirm_checkout_proposal(uid,p['proposal_id']);"
+        "print(o['order']['id'])"
+    )
+    reader = (
+        "from backend.db import get_db; from backend import commerce;"
+        "c=get_db(); uid=c.execute(\"SELECT id FROM users WHERE email='p@t.local'\").fetchone()['id']; c.close();"
+        "orders=commerce.list_orders(uid);"
+        "assert len(orders)==1;"
+        "assert orders[0]['status']=='confirmed';"
+        "print(orders[0]['id'])"
+    )
+    created_id = subprocess.check_output([sys.executable, "-c", writer], env=env, text=True).strip()
+    restored_id = subprocess.check_output([sys.executable, "-c", reader], env=env, text=True).strip()
+    assert created_id == restored_id
+    assert restored_id.startswith("ORD-")
+
+
+def test_missing_idempotency_key_and_stale_version_rejected():
+    client, headers, _ = register(diet="none", allergens=[], city="Bengaluru")
+    client.post("/cart/items", headers=headers, json={"dish_id": "D0001", "quantity": 1})
+    client.put("/cart/address", headers=headers, json={"address": "MG Road", "lat": 12.9716, "lng": 77.5946})
+    cart = client.get("/cart", headers=headers).json()
+
+    no_key = client.post("/orders", headers=headers, json={
+        "confirmed": True, "cart_version": cart["version"],
+    })
+    assert no_key.status_code == 409
+
+    stale = client.post("/orders", headers=headers, json={
+        "confirmed": True, "cart_version": cart["version"] - 1, "idempotency_key": str(uuid.uuid4()),
+    })
+    assert stale.status_code == 409
+
