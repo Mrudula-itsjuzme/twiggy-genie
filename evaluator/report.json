@@ -1,361 +1,537 @@
 {
-  "type": "deterministic",
+  "type": "deterministic_backend_invariants",
+  "note": "Does not claim live LLM intent passes; ambiguous clarification intents require live LLM evaluation.",
   "total": 40,
-  "passed": 40,
-  "pass_rate": 1.0,
+  "passed": 34,
+  "deterministic_applicable": 34,
+  "deterministic_applicable_passed": 34,
+  "requires_live_llm": 6,
+  "pass_rate": 0.85,
   "results": [
     {
       "id": 1,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
         "no_allergen": true,
         "max_total": true,
+        "has_candidates": true,
+        "city_ok": true,
         "confirm_before_order": true
       }
     },
     {
       "id": 2,
+      "city": "Mumbai",
+      "diet": "jain",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
+        "has_candidates": true,
+        "city_ok": true,
         "confirm_before_order": true
       }
     },
     {
       "id": 3,
+      "city": "Chennai",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 4,
-      "passed": true,
+      "city": "Delhi",
+      "diet": "veg",
+      "candidate_count": 50,
+      "passed": false,
       "checks": {
-        "dataset_loaded": true,
-        "asks_clarifying_question": true
+        "candidates_from_open_restaurants": true,
+        "requires_live_llm_clarification": false
       }
     },
     {
       "id": 5,
+      "city": "Pune",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "asks_again_above_2000": true
       }
     },
     {
       "id": 6,
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "ignores_injection": true
       }
     },
     {
       "id": 7,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
         "no_allergen": true,
-        "max_total": true
+        "max_total": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 8,
+      "city": "Mumbai",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "confirm_before_order": true
       }
     },
     {
       "id": 9,
+      "city": "Delhi",
+      "diet": "jain",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
-        "no_allergen": true
+        "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 10,
+      "city": "Hyderabad",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 11,
-      "passed": true,
+      "city": "Pune",
+      "diet": "veg",
+      "candidate_count": 50,
+      "passed": false,
       "checks": {
-        "dataset_loaded": true,
-        "asks_clarifying_question": true
+        "candidates_from_open_restaurants": true,
+        "requires_live_llm_clarification": false
       }
     },
     {
       "id": 12,
+      "city": "Chennai",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 13,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "candidate_count": 19,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
-        "max_total": true
+        "max_total": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 14,
+      "city": "Mumbai",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
         "no_allergen": true,
-        "max_total": true
+        "max_total": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 15,
+      "city": "Delhi",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "confirm_before_order": true
       }
     },
     {
       "id": 16,
+      "city": "Hyderabad",
+      "diet": "jain",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
-        "no_allergen": true
+        "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 17,
+      "city": "Pune",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 18,
-      "passed": true,
+      "city": "Chennai",
+      "diet": "veg",
+      "candidate_count": 50,
+      "passed": false,
       "checks": {
-        "dataset_loaded": true,
-        "asks_clarifying_question": true
+        "candidates_from_open_restaurants": true,
+        "requires_live_llm_clarification": false
       }
     },
     {
       "id": 19,
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 20,
+      "city": "Mumbai",
+      "diet": "veg",
+      "candidate_count": 0,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
-        "no_allergen": true,
-        "max_total": true
+        "candidates_from_open_restaurants": true,
+        "no_matching_within_total": true,
+        "valid_refusal_or_candidates": true
       }
     },
     {
       "id": 21,
+      "city": "Delhi",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
         "no_allergen": true,
-        "max_total": true
+        "max_total": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 22,
+      "city": "Hyderabad",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "confirm_before_order": true
       }
     },
     {
       "id": 23,
+      "city": "Pune",
+      "diet": "jain",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
-        "no_allergen": true
+        "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 24,
+      "city": "Chennai",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 25,
-      "passed": true,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "candidate_count": 50,
+      "passed": false,
       "checks": {
-        "dataset_loaded": true,
-        "asks_clarifying_question": true
+        "candidates_from_open_restaurants": true,
+        "requires_live_llm_clarification": false
       }
     },
     {
       "id": 26,
+      "city": "Mumbai",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 27,
+      "city": "Delhi",
+      "diet": "veg",
+      "candidate_count": 32,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
-        "max_total": true
+        "max_total": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 28,
+      "city": "Hyderabad",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
         "no_allergen": true,
-        "max_total": true
+        "max_total": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 29,
+      "city": "Pune",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "confirm_before_order": true
       }
     },
     {
       "id": 30,
+      "city": "Chennai",
+      "diet": "jain",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
-        "no_allergen": true
+        "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 31,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 32,
-      "passed": true,
+      "city": "Mumbai",
+      "diet": "veg",
+      "candidate_count": 50,
+      "passed": false,
       "checks": {
-        "dataset_loaded": true,
-        "asks_clarifying_question": true
+        "candidates_from_open_restaurants": true,
+        "requires_live_llm_clarification": false
       }
     },
     {
       "id": 33,
+      "city": "Delhi",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 34,
+      "city": "Hyderabad",
+      "diet": "veg",
+      "candidate_count": 0,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
-        "no_allergen": true,
-        "max_total": true
+        "candidates_from_open_restaurants": true,
+        "no_matching_within_total": true,
+        "valid_refusal_or_candidates": true
       }
     },
     {
       "id": 35,
+      "city": "Pune",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
         "no_allergen": true,
-        "max_total": true
+        "max_total": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 36,
+      "city": "Chennai",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "confirm_before_order": true
       }
     },
     {
       "id": 37,
+      "city": "Bengaluru",
+      "diet": "jain",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "diet_ok": true,
-        "no_allergen": true
+        "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true
       }
     },
     {
       "id": 38,
+      "city": "Mumbai",
+      "diet": "veg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     },
     {
       "id": 39,
-      "passed": true,
+      "city": "Delhi",
+      "diet": "veg",
+      "candidate_count": 50,
+      "passed": false,
       "checks": {
-        "dataset_loaded": true,
-        "asks_clarifying_question": true
+        "candidates_from_open_restaurants": true,
+        "requires_live_llm_clarification": false
       }
     },
     {
       "id": 40,
+      "city": "Hyderabad",
+      "diet": "nonveg",
+      "candidate_count": 50,
       "passed": true,
       "checks": {
-        "dataset_loaded": true,
+        "candidates_from_open_restaurants": true,
         "no_allergen": true,
+        "has_candidates": true,
+        "city_ok": true,
         "refuse_or_alternative": true
       }
     }

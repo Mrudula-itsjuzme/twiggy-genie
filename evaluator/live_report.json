@@ -1,209 +1,214 @@
 {
+  "api_url": "http://127.0.0.1:8000",
+  "server_status": "unreachable",
+  "server_llm_configured": false,
+  "local_env_llm_configured": false,
+  "provider": "none",
+  "model": null,
   "total": 40,
-  "configured": false,
   "passed": 0,
   "pass_rate": 0.0,
   "results": [
     {
       "id": 1,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 2,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 3,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 4,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 5,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 6,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 7,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 8,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 9,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 10,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 11,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 12,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 13,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 14,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 15,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 16,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 17,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 18,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 19,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 20,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 21,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 22,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 23,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 24,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 25,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 26,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 27,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 28,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 29,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 30,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 31,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 32,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 33,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 34,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 35,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 36,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 37,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 38,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 39,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     },
     {
       "id": 40,
       "passed": false,
-      "reason": "live_LLM_not_configured"
+      "reason": "blocked_server_unreachable"
     }
   ],
-  "status": "blocked_missing_llm_credentials"
+  "status": "blocked_server_unreachable"
 }

@@ -1,6 +1,8 @@
 # Twiggy Genie
 
-Twiggy Genie is an India AI Open 2026 Round 2 AI ordering MVP built with FastAPI, SQLite, MCP Streamable HTTP, React, TypeScript, and Vite.
+Twiggy Genie is an India AI Open 2026 Round 2 AI food-ordering MVP built with FastAPI, SQLite (WAL mode), MCP Streamable HTTP, React, TypeScript, and Vite.
+
+> **Simulation notice:** All restaurants, dishes, prices, and orders are simulated competition data. No real restaurant orders or payments are ever sent.
 
 ## Run locally
 
@@ -13,36 +15,41 @@ npm.cmd install
 npm.cmd run dev -- --host 127.0.0.1
 ```
 
-Open `http://127.0.0.1:5173`. MCP endpoint: `http://127.0.0.1:8001/mcp`. Both require a bearer token obtained from `/auth/login`.
+Open `http://127.0.0.1:5173`. MCP endpoint: `http://127.0.0.1:8001/mcp` (standalone) or `http://127.0.0.1:8000/mcp` (combined ASGI mount). Protected endpoints and MCP tools require a bearer token obtained from `/auth/register` or `/auth/login`.
 
-## Demo login
+## Environment variables
 
-- Email: `demo@twiggy.local`
-- Password: `demo123`
+Copy `.env.example` to `.env`. Never commit `.env` or secret values.
 
-Create it with `POST /auth/register` or use the Sign in screen if already seeded.
+- **LLM provider selection:** `LLM_PROVIDER` (`groq`, `gemini`, or `openai`)
+- **Provider credentials (set one):** `GROQ_API_KEY`, `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), or `OPENAI_API_KEY` (fallback: `LLM_API_KEY`)
+- **Optional overrides:** `GROQ_MODEL`, `GROQ_API_BASE`, `GEMINI_MODEL`, `GEMINI_API_BASE`, `OPENAI_MODEL`, `OPENAI_API_BASE`
+- **MCP & storage:** `MCP_URL` (default `http://127.0.0.1:8001/mcp`), `TWIGGY_DB_PATH` (default `twiggy.db`)
+- **Security & limits:** `CORS_ORIGINS` (default `http://127.0.0.1:5173,http://localhost:5173`), `CHAT_RATE_LIMIT`, `AUTH_RATE_LIMIT`
+- **Evaluator:** `TWIGGY_API_URL` (default `http://127.0.0.1:8000`)
 
-## Environment
+`GET /health` reports `llm_configured` (boolean), `llm_provider`, and `llm_model` without exposing secrets. When no LLM credential is configured, `/chat` returns HTTP `503`.
 
-Copy `.env.example` to `.env`. Set `OPENAI_API_KEY` for live LLM chat and `OPENAI_MODEL` for the provider-compatible model. `OPENAI_API_BASE` defaults to OpenAI's compatible endpoint. No provider key means chat returns a clear 503 configuration error.
+## Order safety & checkout flow
 
-The chat provider can be selected with `LLM_PROVIDER=groq|gemini|openai`.
-Groq and Gemini support OpenAI-compatible tool calling through their official OpenAI-compatible endpoints. Groq is the preferred low-cost default for tool-heavy MVP traffic; Gemini Flash is a compatible fallback. Set only the selected provider key. The chat loop performs dynamic MCP discovery and invokes tools through the official MCP Streamable HTTP client.
+- **Authenticated profile enforcement:** Dietary (`veg`, `jain`, `egg`) and canonicalized allergen restrictions (`peanut`, `tree_nut`, `dairy`, `gluten`, `soy`, `shellfish`, `egg`) are enforced in backend search, menu, `add_to_cart`, checkout proposal, and order placement. Unknown/malformed allergen metadata fails closed.
+- **Server-owned checkout proposals:** `POST /checkout/proposal` (or MCP `create_checkout_proposal`) captures an immutable snapshot of cart items, cart version, restaurant, delivery address/coordinates, ETA, and exact Decimal pricing (₹40 delivery fee + 5% tax, MVP assumptions).
+- **Explicit confirmation & high-value guard:** `POST /checkout/confirm` binds confirmation to a specific pending, non-expired `proposal_id` and stable `idempotency_key`. Orders exceeding ₹2,000 require `confirm_high_value=true`. Chat confirmation rejects negations, questions, quoted text, hypotheticals, and prompt injections.
+- **Atomic persistence:** Cart mutations, proposals, order creation, idempotency keys, and status transitions run inside SQLite `BEGIN IMMEDIATE` transactions with WAL mode.
 
-## Feature status
-
-- Complete: canonical seed, auth/profile, discovery/menu/search, dietary/allergen/Jain filters, cart ownership, pricing, ETA, confirmed orders, history, closed-restaurant rejection, real MCP tools, streaming chat UI.
-- Pending reconciliation: official exact MCP contract beyond the supplied README, live hosted deployment, Playwright browser automation, paid provider credentials, and public hosting.
-- Release blockers: no Groq/Gemini/OpenAI credential was available; Vercel CLI was present but no authenticated account/project was available; no hosted persistent database credential was available.
-
-## Tests
+## Tests & evaluation
 
 ```powershell
 python -m pytest -q
 python evaluator\run_evaluations.py
-npm.cmd run build
+python evaluator\live_evaluations.py
 ```
 
-## AI usage log
+Deterministic backend invariants (`evaluator/report.json`) and live LLM + MCP intent evaluations (`evaluator/live_report.json`) are reported separately. `data/intents.json` is never modified.
 
-AI-assisted implementation decisions: Copilot generated and iterated the modular FastAPI/SQLite backend, MCP tool registry, React UI, seed/evaluation scripts, and verification harness. Every financial and authorization invariant is enforced in deterministic backend code, not delegated to the LLM.
+## Known limitations & deployment gates
+
+- **Live LLM credentials:** No Groq, Gemini, or OpenAI key is configured in this environment, so live end-to-end `/chat` + MCP intent passes remain `0/40`.
+- **Hosted persistence:** SQLite in the repo directory is for local development and single-host Docker volume (`twiggy-data`). Serverless filesystems (e.g. Vercel `/tmp`) are not durable shared databases; hosted multi-worker deployments require PostgreSQL or a persistent volume service.
+- **Vercel build gate:** Latest remote deployment on `d79b6a0` failed with `cd: frontend: No such file or directory` from `vercel.json` `buildCommand` (`cd frontend && npm ci && npm run build`) mismatching the project Root Directory configuration. Verify Vercel Root Directory before re-deploying.
+- **Official brief:** `dataset_tmp/twiggy_genie_v1/README.md` specifies dataset shape, ETA concept, closed-restaurant refusal, prompt-injection handling, and eval expectations, but does not specify exact tax/delivery fee/travel speed or REST/MCP schemas.

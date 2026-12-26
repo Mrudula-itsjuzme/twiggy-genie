@@ -1,25 +1,26 @@
 # Requirement-to-evidence scoring matrix
 
-| Area | Implementation evidence | Test evidence | Deployment/evidence status |
+Only verified evidence counts. No official scoring rubric beyond `dataset_tmp/twiggy_genie_v1/README.md` and `data/intents.json` was supplied in the repository; no bonus criterion is invented.
+
+| Area | Implementation | Verified Evidence | Status |
 |---|---|---|---|
-| Official dataset | `backend/seed.py`, `data/*.json` | 120 restaurants and 3000 dishes preserved | Complete locally |
-| Auth/profile | `/auth/register`, `/auth/login`, `/profile` | Core and adversarial auth tests | API complete; public deployment blocked |
-| Restaurant/menu/search | `/restaurants`, `/restaurants/{id}/menu`, `/dishes/search` | 40 deterministic intents; filtering tests | Complete locally |
-| Allergens/diet/Jain/budget/spice | Shared commerce service | 88 adversarial cases plus 9 core cases | Complete locally |
-| Delivery ETA | Haversine plus preparation time | Commerce tests and real geocode check | Complete locally |
-| Real addresses | Nominatim geocode plus city fallback | Live geocode smoke test | Complete locally |
-| Cart | Versioned cart, ownership, quantities | Cross-user, malformed, concurrency tests | Complete locally |
-| Confirmation/idempotency | Backend confirmation, idempotency table, cart version | Concurrent duplicate and stale-cart tests | Complete locally |
-| Orders/history/cancellation/tracking | REST and MCP tools | Core and negative-control tests | Complete locally |
-| MCP | Official SDK Streamable HTTP | Independent MCP client initialization/discovery/invocation | Complete at port 8000 and standalone port 8001 |
-| Live AI providers | Groq/Gemini/OpenAI compatible chat | Live runner exists and reports credentials blocked | No provider credential observed |
-| Persistent conversations | SQLite conversation tables and owned history endpoints | Implementation complete; live no-key test intentionally returns 503 | Persistence unverified across public restart |
-| Frontend | React/Tailwind-free custom responsive UI | Browser QA at 390, 768, 1280, 1440, 1920 | Complete locally |
-| Official live 40 intents | Genuine runner sends chat to live `/chat` and MCP pipeline | Currently 0/40 due missing credential | Not claimed |
-| Deterministic official 40 intents | `evaluator/run_evaluations.py` | 40/40 passed | Clearly labeled deterministic, not live |
-| Public deployment | Vercel config and API entrypoint | Vercel CLI present; no authenticated account/project | Blocked |
-| Public persistent database | Docker volume; SQLite | Docker config present | Public persistence blocked by no hosted database credential |
+| Official dataset integrity | `backend/seed.py`, `data/*.json` | 120 restaurants (111 open, 9 closed), 3,000 dishes, 40 intents; SHA-256 matches `dataset_tmp/twiggy_genie_v1/` | Done (local) |
+| Auth & profile | `/auth/register`, `/auth/login`, `/profile`, `/users/me` | `PUT /profile` returns updated row; bearer isolation verified | Done (local) |
+| Restaurant/menu/search | `/restaurants`, `/restaurants/{id}/menu`, `/dishes/search` | Case-insensitive city/cuisine/query filters, `open_only`, diet/allergen filtering | Done (local) |
+| Dietary & allergen enforcement | `backend/commerce.py`, `backend/mcp_server.py` | Canonicalized allergens, unknown allergen fail-closed, enforced on search, menu, `add_to_cart`, proposal, and checkout | Done (local) |
+| Delivery ETA & pricing | `backend/commerce.py` | Exact `Decimal` math (₹40 delivery, 5% tax — MVP assumptions); Haversine + prep (24 km/h — MVP assumption) | Done (local) |
+| Server-owned checkout proposals | `checkout_proposals` table, `/checkout/proposal`, `/checkout/confirm` | Immutable snapshot, 10-min expiry, cart/address invalidation, > ₹2,000 high-value confirmation, idempotent replay | Done (local) |
+| Order atomicity & cancellation | `BEGIN IMMEDIATE`, WAL mode, `VALID_TRANSITIONS` | Concurrent 4-thread proposal confirm creates exactly 1 order; cross-user denied; invalid transitions rejected | Done (local) |
+| Explicit consent & injection guard | `is_explicit_checkout_consent`, `is_explicit_high_value_consent` | Rejects negations, quotes, questions, hypotheticals, and prompt injections (`R007`, `R023`, `R058`, `R077`, `R118`) | Done (local) |
+| MCP Streamable HTTP | `backend/mcp_server.py`, mounted at `/mcp` | Self-contained `test_mcp.py`: 401 unauth/bad-token, SDK initialize, `list_tools`, profile-enforced `search_dishes`, proposal guard | Done (local) |
+| SSE streaming & conversation continuity | `backend/main.py` `/chat`, `/conversations` | `conversation_id` emitted in `done` event; bounded loop (8 steps, 75s), output cap, allowlist, sanitized errors, cross-user privacy tested | Code hardened; live LLM run blocked |
+| Deterministic official intents | `evaluator/run_evaluations.py` | 34/34 deterministic-applicable invariants pass; 6 ambiguous clarification cases marked `requires_live_llm` (not faked) | Done (backend invariants only) |
+| Live LLM + MCP official intents | `evaluator/live_evaluations.py` | 0/40 verified (`blocked_server_unreachable` / no LLM key configured) | **Blocked (credentials)** |
+| Hosted persistent database | Local SQLite WAL + Docker volume | Not durable on serverless `/tmp`; requires PostgreSQL or persistent volume service | **Blocked (hosting/DB config)** |
+| Public deployment (Vercel) | `vercel.json`, `api/index.py` | Last remote `d79b6a0` ERROR: `cd: frontend: No such file or directory`; public alias stale on `f837885` | **Blocked (release gate)** |
+| Frontend UI | Unchanged in this pass | Out of scope per instructions | Preserved |
 
-## Rubric assessment
+## Honest completion estimate
 
-Only implemented and deployed requirements receive marks in this matrix. The official full brief/rubric text was not supplied in the environment. No bonus criterion is inferred or fabricated.
+- **Backend / safety / MCP / deterministic evaluation:** 11 / 11 applicable rows verified locally (100% of provider-independent backend scope).
+- **Overall competition readiness (including live LLM, durable hosted DB, and public deployment):** 11 / 14 rows verified (**~79% done, ~21% remaining** across credentialed live 40/40 evals, hosted DB persistence, and Vercel Root Directory deployment gate).
